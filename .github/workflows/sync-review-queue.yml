@@ -185,7 +185,7 @@ jobs:
       # Settings → Actions → "Artifact and log retention" at 90 or higher.
       # 90 天是公开仓库允许的上限。私有仓库里这个值只能缩短、不能延长仓库设置 —— 请把
       # Settings → Actions →「Artifact and log retention」保持在 90 天或以上。
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: review-state-${{ github.event.workflow_run.id }}-${{ steps.utc.outputs.value }}-stock
           path: review-state/

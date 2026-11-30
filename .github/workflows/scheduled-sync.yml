@@ -243,7 +243,7 @@ jobs:
           key: bangumi-neodb-full-sync-${{ github.run_id }}
       - name: Upload the run report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # Run-scoped name with a UTC timestamp: sync runs upload every round, and artifact
           # names must not collide. UTC is the single clock for every artifact.
