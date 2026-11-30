@@ -1,6 +1,6 @@
 # Timed / manual sync: Douban RSS and Bangumi → configured destinations.
 # 定时 / 手动同步：豆瓣 RSS 与 Bangumi → 各自配置的目标端。
-name: sync
+name: Scheduled sync
 
 # Least privilege. This workflow only reads the repository and talks to external APIs; without an
 # explicit block the token's permissions come from the repository default, which may be far broader
@@ -170,10 +170,10 @@ jobs:
       # code default is exactly where it should go on a runner.
       # NEODB_ITEM_YEAR_CACHE 同样不透传：它是一轮就作废的缓存，代码默认值正是 runner 上的正确落点。
       # Empty by default: the unmatched log cannot outlive the runner, and nothing uploads it. The
-      # durable record is the 待核对名单 artifact built by review-queue.yml, so CI must neither
+      # durable record is the 待核对名单 artifact built by sync-review-queue.yml, so CI must neither
       # write this file nor point at it as if it were retrievable.
       # 默认置空：未匹配留档无法活过 runner，也没有任何步骤上传它。能长期留存的是
-      # review-queue.yml 产出的待核对名单 artifact，因此 CI 既不写这个文件，也不把它当成可取的路径。
+      # sync-review-queue.yml 产出的待核对名单 artifact，因此 CI 既不写这个文件，也不把它当成可取的路径。
       SYNC_UNMATCHED_LOG: ${{ vars.SYNC_UNMATCHED_LOG || '' }}
 
     steps:

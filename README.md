@@ -8,7 +8,7 @@
 
 ## 在 GitHub Actions 中运行
 
-`.github/workflows/sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）运行，也可在 Actions 页面手动触发。运行顺序固定：`npm ci` → `npm run verify:all` → `npm run sync` → 发布作业摘要与 JSON 报告 → `review-queue` 读取日志与报告、更新待核对名单。
+`.github/workflows/scheduled-sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）运行，也可在 Actions 页面手动触发。运行顺序固定：`npm ci` → `npm run verify:all` → `npm run sync` → 发布作业摘要与 JSON 报告 → `review-queue` 读取日志与报告、更新待核对名单。
 
 ```mermaid
 sequenceDiagram

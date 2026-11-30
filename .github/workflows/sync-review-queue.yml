@@ -1,22 +1,22 @@
 # Collect what the sync could not process, and keep one de-duplicated list across runs.
 # 收集同步无法处理的条目，并跨轮维护一份去重名单。
 #
-# Why a separate workflow instead of a step in `sync.yml`: the constraint is "do not change
-# the existing sync logic". This file adds a reader, not a writer — `src/` and `sync.yml`
+# Why a separate workflow instead of a step in `scheduled-sync.yml`: the constraint is "do not change
+# the existing sync logic". This file adds a reader, not a writer — `src/` and `scheduled-sync.yml`
 # stay byte-identical, so a bug here can never change what gets written to NeoDB / Bangumi /
 # TMDB. The cost is that it can only see what the sync already printed.
-# 为什么单独一个工作流而不是塞进 `sync.yml`：约束是「不改动现有同步逻辑」。这个文件只增加
-# 一个读取方，不增加写入方 —— `src/` 与 `sync.yml` 保持逐字节不变，因此这里出 bug 也不可能
+# 为什么单独一个工作流而不是塞进 `scheduled-sync.yml`：约束是「不改动现有同步逻辑」。这个文件只增加
+# 一个读取方，不增加写入方 —— `src/` 与 `scheduled-sync.yml` 保持逐字节不变，因此这里出 bug 也不可能
 # 改变写入 NeoDB / Bangumi / TMDB 的内容。代价是它只能看到同步已经打印出来的东西。
 #
 # `workflow_run` only fires for workflow files that exist on the default branch, so this
 # must be merged to `main` before it takes effect.
 # `workflow_run` 只对默认分支上存在的工作流文件生效，因此本文件必须先合到 `main` 才会启动。
-name: review-queue
+name: Sync review queue
 
 on:
   workflow_run:
-    workflows: [sync]
+    workflows: [Scheduled sync]
     types: [completed]
 
 # `actions: read` is the only extra grant: it lets this job download the finished run's log

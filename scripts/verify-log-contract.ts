@@ -439,17 +439,20 @@ section('Workflow env coverage / 工作流的环境变量覆盖');
  * The sync workflow must forward every variable `src/` reads, with a documented set of exceptions.
  *
  * This check exists because `verify-docs` cannot see it: that script only reads `src/` and
- * `.env.example`, so a variable the code reads but `sync.yml` never forwards passes every existing
+ * `.env.example`, so a variable the code reads but `scheduled-sync.yml` never forwards passes every existing
  * assertion while being impossible to set in Actions. That is not hypothetical — ten rating,
  * comment, progress and guard switches were in exactly that state.
  *
  * 同步工作流必须转发 `src/` 读取的每一个变量，例外需有据可查。
  *
  * 这条检查存在的原因是 `verify-docs` 看不到它：那个脚本只读 `src/` 与 `.env.example`，因此
- * 「代码读、但 `sync.yml` 从不转发」的变量能通过所有既有断言，同时在 Actions 里根本无法设置。
+ * 「代码读、但 `scheduled-sync.yml` 从不转发」的变量能通过所有既有断言，同时在 Actions 里根本无法设置。
  * 这不是假设 —— 曾有十个评分、短评、进度与守卫开关正处于这个状态。
  */
-const SYNC_YML = fs.readFileSync(path.join(root, '.github/workflows/sync.yml'), 'utf8');
+const SYNC_YML = fs.readFileSync(
+  path.join(root, '.github/workflows/scheduled-sync.yml'),
+  'utf8',
+);
 const syncYmlKeys = new Set(
   [...SYNC_YML.matchAll(/^\s{6}([A-Z][A-Z0-9_]+):/gm)].map((match) => match[1]),
 );
@@ -458,14 +461,14 @@ const syncYmlKeys = new Set(
 const RUNTIME_PROVIDED = new Set(['GITHUB_ACTIONS']);
 
 /**
- * Read by `scripts/review-queue.mjs` and forwarded by `review-queue.yml` instead.
+ * Read by `scripts/review-queue.mjs` and forwarded by `sync-review-queue.yml` instead.
  *
  * Every member here must be read by the queue script; the last assertion in this section enforces
  * that in both directions, so a name that stops being read cannot linger as a silent exemption.
  * There is deliberately no `REVIEW_VERIFY_CONCURRENCY`: it was forwarded and never consumed, and
  * an exemption for a knob nobody turns is the same illusion the exemption list exists to prevent.
  *
- * 由 `review-queue` 读取，并由 `review-queue.yml` 转发。
+ * 由 `review-queue` 读取，并由 `sync-review-queue.yml` 转发。
  *
  * 这里每个成员都必须真被名单脚本读取；本节最后一条断言双向强制这一点，因此不再被读的名字无法
  * 作为静默豁免留在这里。刻意没有 `REVIEW_VERIFY_CONCURRENCY`：它曾被转发但从未被消费，为一个
@@ -530,9 +533,9 @@ const mustBeForwarded = [...srcEnvNames].filter(
 );
 const notForwarded = mustBeForwarded.filter((name) => !syncYmlKeys.has(name)).sort();
 check(
-  'sync.yml forwards every env var src/ reads (minus the documented exceptions)',
+  'scheduled-sync.yml forwards every env var src/ reads (minus the documented exceptions)',
   notForwarded.length === 0,
-  `read by src/ but never set in sync.yml: ${notForwarded.join(', ')}`,
+  `read by src/ but never set in scheduled-sync.yml: ${notForwarded.join(', ')}`,
 );
 
 // The opposite direction: a SYNC_* key forwarded by the workflow must have a reader, unless it is
@@ -550,9 +553,9 @@ const unreadWorkflowSyncKeys = [...syncYmlKeys]
   )
   .sort();
 check(
-  'sync.yml does not forward SYNC_* vars that src/ never reads',
+  'scheduled-sync.yml does not forward SYNC_* vars that src/ never reads',
   unreadWorkflowSyncKeys.length === 0,
-  `forwarded by sync.yml but unread by src/: ${unreadWorkflowSyncKeys.join(', ')}`,
+  `forwarded by scheduled-sync.yml but unread by src/: ${unreadWorkflowSyncKeys.join(', ')}`,
 );
 
 // The exceptions must actually be exceptions: a name on the pinned list that `src/` no longer reads
@@ -585,7 +588,7 @@ check(
 );
 
 check(
-  'sync.yml no longer forwards the retired *_MERGE variables',
+  'scheduled-sync.yml no longer forwards the retired *_MERGE variables',
   // Rating and comment were split into two switches each; the old combined name has no reader.
   // 评分与短评已各自拆成两个开关；旧的合并名不再有任何读取方。
   !syncYmlKeys.has('SYNC_DOUBAN_NEODB_MERGE') &&

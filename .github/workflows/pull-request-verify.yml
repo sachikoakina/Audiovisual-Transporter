@@ -1,6 +1,6 @@
 # Validate dependency updates and normal pull requests before they reach main.
 # 在依赖更新或普通 PR 合并到 main 前运行完整校验。
-name: ci
+name: Pull request verification
 
 on:
   pull_request:

@@ -4,7 +4,7 @@
 
 ## `sync` 工作流
 
-`.github/workflows/sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）定时运行，也支持手动触发。作业使用 Node.js 24，执行 `npm ci` 与 `npm run verify:all`，验证通过后才运行同步。
+`.github/workflows/scheduled-sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）定时运行，也支持手动触发。作业使用 Node.js 24，执行 `npm ci` 与 `npm run verify:all`，验证通过后才运行同步。
 
 手动输入：
 
@@ -22,7 +22,7 @@
 
 ## `keepalive` 工作流
 
-`.github/workflows/keepalive.yml` 独立运行，每 **周一 03:17 UTC** 检查一次默认分支最后一次提交时间：
+`.github/workflows/repository-keepalive.yml` 独立运行，每 **周一 03:17 UTC** 检查一次默认分支最后一次提交时间：
 
 - 距最后一次提交不足 45 天：跳过，不产生提交；
 - 超过 45 天：创建一个空提交并推送到 `main`；
@@ -33,8 +33,8 @@
 手动验证：
 
 ```bash
-gh workflow run keepalive.yml -f force=true
-gh run list --workflow keepalive.yml --limit 5
+gh workflow run repository-keepalive.yml -f force=true
+gh run list --workflow repository-keepalive.yml --limit 5
 git log origin/main -1 --format='%cI %s'
 ```
 
@@ -49,7 +49,7 @@ gh api repos/sachikoakina/Audiovisual-Transporter/actions/workflows \
 
 ## `ci` 工作流与 Dependabot
 
-`.github/workflows/ci.yml` 在 `pull_request` 上运行：
+`.github/workflows/pull-request-verify.yml` 在 `pull_request` 上运行：
 
 ```text
 npm ci

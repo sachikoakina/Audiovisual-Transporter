@@ -207,10 +207,10 @@ function printUnresolved(report: PathReport): void {
   if (report.reviewLog) {
     // One sentence in every path that leaves something for review, so a single grep finds all of
     // them. The absolute path is offered only where it can be opened: CI normally writes no such
-    // file (`sync.yml` leaves SYNC_UNMATCHED_LOG empty), so a configured value there is an override
+    // file (`scheduled-sync.yml` leaves SYNC_UNMATCHED_LOG empty), so a configured value there is an override
     // and still gets no path.
     // 凡是留下待核对条目的链路都用同一句话，一次 grep 就能全找出来。绝对路径只在真能打开时给出：
-    // CI 通常不写这个文件（`sync.yml` 把 SYNC_UNMATCHED_LOG 置空），因此那里即便有值属于显式
+    // CI 通常不写这个文件（`scheduled-sync.yml` 把 SYNC_UNMATCHED_LOG 置空），因此那里即便有值属于显式
     // 覆盖，也同样不给路径。
     consola.warn(
       inActions

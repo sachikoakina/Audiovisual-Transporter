@@ -694,15 +694,15 @@ export const neodbTmdbConfig = {
   neodbTmdbFullSync: envEnabled('NEODB_TMDB_FULL_SYNC', false),
   // The `REVIEW_VERIFY_*` knobs used to be parsed here as `reviewVerify`. Nothing ever read that
   // object: the only consumer is `scripts/review-queue.mjs`, which is a separate process started by
-  // `review-queue.yml` and reads `process.env` itself. Parsing them here made five variables look
+  // `sync-review-queue.yml` and reads `process.env` itself. Parsing them here made five variables look
   // like they were read by the sync run when they were not — and it was that illusion which kept
   // `verify:docs`'s two-way env check green. They are now documented in `docs/configuration.md`
-  // only, and forwarded by `review-queue.yml` alone.
+  // only, and forwarded by `sync-review-queue.yml` alone.
   // `REVIEW_VERIFY_*` 曾在这里被解析成 `reviewVerify` 对象，但**没有任何代码读过它**：唯一的消费者是
-  // `scripts/review-queue.mjs`——由 `review-queue.yml` 启动的另一个进程，自己读 `process.env`。
+  // `scripts/review-queue.mjs`——由 `sync-review-queue.yml` 启动的另一个进程，自己读 `process.env`。
   // 在这里解析它们，使五个变量看起来被同步链路读取，实际并没有；而这种假象正是 `verify:docs` 的
   // 双向 env 检查一直保持绿色的原因。现在它们只在 `docs/configuration.md` 里说明，且只由
-  // `review-queue.yml` 转发。
+  // `sync-review-queue.yml` 转发。
 
   tmdb: {
     apiKey: process.env.TMDB_API_KEY,

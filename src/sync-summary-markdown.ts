@@ -71,7 +71,7 @@ export function stateLabel(report: PathReport): string {
  * says nothing about where the file went and cannot be opened by clicking it. The resolved absolute
  * path fixes that locally.
  *
- * It does not apply in Actions: CI does not write this file at all (`sync.yml` leaves
+ * It does not apply in Actions: CI does not write this file at all (`scheduled-sync.yml` leaves
  * `SYNC_UNMATCHED_LOG` empty), because nothing can outlive the runner. The durable list is the
  * 待核对名单 artifact, so the CI form names the count and that artifact — never a path the reader
  * could be tempted to open.
@@ -81,7 +81,7 @@ export function stateLabel(report: PathReport): string {
  * 过去这里打印的是**配置里的那个字符串**（`.cache/unmatched.json`，相对路径），既说明不了文件
  * 落在哪、也点不开。本地打印解析后的绝对路径正好解决这一点。
  *
- * CI 不适用：那里根本不写这个文件（`sync.yml` 把 `SYNC_UNMATCHED_LOG` 置空），因为没有任何东西
+ * CI 不适用：那里根本不写这个文件（`scheduled-sync.yml` 把 `SYNC_UNMATCHED_LOG` 置空），因为没有任何东西
  * 能活过 runner。能长期留存的是待核对名单 artifact，因此 CI 形态只给条目数与那个 artifact ——
  * 绝不给一个读者会想去打开的路径。
  */

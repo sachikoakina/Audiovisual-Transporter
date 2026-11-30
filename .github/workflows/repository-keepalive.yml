@@ -1,9 +1,9 @@
 # Keep the public repository active so GitHub does not disable scheduled workflows after 60 days
-# without repository activity. This is deliberately separate from sync.yml: sync is a long-running,
+# without repository activity. This is deliberately separate from scheduled-sync.yml: sync is a long-running,
 # read-only job and must not be coupled to a write-capable maintenance step.
-# 保持公开仓库有活动，避免 GitHub 在 60 天无活动后禁用定时工作流。刻意与 sync.yml 分离：
+# 保持公开仓库有活动，避免 GitHub 在 60 天无活动后禁用定时工作流。刻意与 scheduled-sync.yml 分离：
 # 同步是长耗时、只读的作业，不应和需要写权限的维护步骤耦合。
-name: keepalive
+name: Repository keepalive
 
 on:
   # Weekly check; only commit when the repository has been quiet for 45 days.
