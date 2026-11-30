@@ -205,6 +205,67 @@ function neodbCategoryToSearchCategory(
   }
 }
 
+type ExternalIdGroup = Map<string, Set<string>>;
+
+/** Collect provider → ids from external_resources; only providers with a stable numeric/text id. / 从外链中收集「平台 → id」。 */
+function externalIdGroups(item: NeodbItem): ExternalIdGroup {
+  const groups: ExternalIdGroup = new Map();
+  const add = (provider: string, id: string): void => {
+    const bucket = groups.get(provider) ?? new Set<string>();
+    bucket.add(id);
+    groups.set(provider, bucket);
+  };
+
+  for (const resource of item.external_resources || []) {
+    const url = resource.url?.trim();
+    if (!url) continue;
+
+    let match = url.match(/themoviedb\.org\/(tv|movie)\/(\d+)/i);
+    if (match?.[1] && match[2]) {
+      add(`tmdb:${match[1].toLowerCase()}`, match[2]);
+      continue;
+    }
+
+    match = url.match(/imdb\.com\/title\/(tt\d+)/i);
+    if (match?.[1]) {
+      add('imdb', match[1].toLowerCase());
+      continue;
+    }
+
+    match = url.match(/bgm\.tv\/subject\/(\d+)/i);
+    if (match?.[1]) {
+      add('bangumi', match[1]);
+      continue;
+    }
+
+    match = url.match(/douban\.com\/subject\/(\d+)/i);
+    if (match?.[1]) add('douban', match[1]);
+  }
+
+  return groups;
+}
+
+/**
+ * A shared provider is decisive only when both sides carry ids and none overlap.
+ * Missing providers are not evidence; one shared provider with disjoint ids is.
+ * 共享平台且双方都有 id、但完全无交集时，直接视为冲突；缺失平台不构成证据。
+ */
+function hasConflictingExternalIds(a: NeodbItem, b: NeodbItem): boolean {
+  const aGroups = externalIdGroups(a);
+  const bGroups = externalIdGroups(b);
+  // IMDb is not a reliable TV-season identity: it may point at the series, a season or an
+  // episode. TV title candidates keep the existing rule of ignoring IMDb conflicts.
+  // IMDb 对 TV 季不够可靠，可能指向整剧、季或单集；TV 标题候选继续保持忽略 IMDb 冲突。
+  const ignoreImdb = mediaFormOf(a) === 'tv' || mediaFormOf(b) === 'tv';
+  for (const [provider, aIds] of aGroups) {
+    if (provider === 'imdb' && ignoreImdb) continue;
+    const bIds = bGroups.get(provider);
+    if (!bIds) continue;
+    if (![...aIds].some((id) => bIds.has(id))) return true;
+  }
+  return false;
+}
+
 /** All normalized title keys an item can be matched under. / 一个条目可用于匹配的全部规范化标题键。 */
 function collectNeodbItemTitleKeys(item: NeodbItem): Set<string> {
   const keys = new Set<string>();
@@ -499,6 +560,11 @@ async function findDoubanLinkedTwinCandidates(
   const genericTitles = sourceTitles.filter(isGenericSeasonTitle);
   const authoritativeKeys = new Set(authoritativeTitles.map(normalizeTitleKey));
   const genericKeys = new Set(genericTitles.map(normalizeTitleKey));
+  // Generic season labels are useful only when the source has no real title. Searching them
+  // unconditionally pulls unrelated Season 1 entries into the candidate pool.
+  // 通用季标题只在源端没有真实标题时才可作为搜索词；无条件搜索会把无关的 Season 1 拉进候选池。
+  const searchTitles =
+    authoritativeTitles.length > 0 ? authoritativeTitles : sourceTitles;
   // Never widen the search beyond the category implied by the Bangumi subject type. A book with
   // the same title as a film must not resolve to that film just because the book category had no
   // Douban-linked hit.
@@ -524,12 +590,13 @@ async function findDoubanLinkedTwinCandidates(
   };
 
   for (const cat of categories) {
-    for (const query of sourceTitles) {
+    for (const query of searchTitles) {
       const hits = await searchNeodbCatalog(query, cat);
       for (const hit of hits) {
         if (!hit.uuid || seenUuid.has(hit.uuid)) continue;
         seenUuid.add(hit.uuid);
         if (!extractDoubanUrlFromNeodb(hit)) continue;
+        if (hasConflictingExternalIds(fromBangumi, hit)) continue;
 
         const rule = titleMatchRuleOf(fromBangumi, hit);
         if (rule === 'reject') continue;

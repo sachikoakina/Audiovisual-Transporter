@@ -745,6 +745,62 @@ describe('findDoubanLinkedTwinByTitle', () => {
     expect(result.item?.uuid).toBe('movie-candidate');
   });
 
+  it('does not search generic season labels and rejects conflicting external ids', async () => {
+    const queries: string[] = [];
+    neodbClient.mockImplementation(
+      (_path: string, options: { searchParams: Record<string, string> }) => {
+        queries.push(options.searchParams.query);
+        return {
+          json: async () => ({
+            data: [
+              item({
+                uuid: 'unrelated-season-one',
+                category: 'tv',
+                title: '一根筋的风纪委员与裙长不当的JK',
+                display_title: '一根筋的风纪委员与裙长不当的JK',
+                localized_title: [
+                  { lang: 'zh-cn', text: '第 1 季' },
+                  { lang: 'en', text: 'Season 1' },
+                ],
+                year: 2026,
+                external_resources: [
+                  { url: 'https://movie.douban.com/subject/37315539/' },
+                  { url: 'https://www.themoviedb.org/tv/288551/season/1' },
+                  { url: 'https://bgm.tv/subject/551123' },
+                ],
+              }),
+            ],
+          }),
+        };
+      },
+    );
+
+    const twin = await findDoubanLinkedTwinByTitle(
+      item({
+        uuid: 'snow-widow',
+        category: 'tv',
+        title: '不擅交际的未亡人雪女与诅咒戒指',
+        display_title: '不擅交际的未亡人雪女与诅咒戒指',
+        localized_title: [
+          { lang: 'zh-cn', text: '第 1 季' },
+          { lang: 'en', text: 'Season 1' },
+        ],
+        year: 2026,
+        external_resources: [
+          { url: 'https://www.themoviedb.org/tv/334504/season/1' },
+          { url: 'https://bgm.tv/subject/656083' },
+        ],
+      }),
+      ['不擅交际的未亡人雪女与诅咒戒指'],
+      'tv',
+      2026,
+    );
+
+    expect(twin).toBeNull();
+    expect(queries).not.toHaveLength(0);
+    expect(queries.every((query) => !/season|第\s*1\s*季/i.test(query))).toBe(true);
+  });
+
   it('does not use a generic season alias when the source has an authoritative title', async () => {
     neodbClient.mockImplementation(() => ({
       json: async () => ({
