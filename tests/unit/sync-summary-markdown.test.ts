@@ -198,17 +198,14 @@ describe('renderSummaryMarkdown — 写入条目', () => {
 
     const markdown = renderSummaryMarkdown([first], '1 path(s) ran, none failed');
 
-    expect(markdown).toContain(
-      '<details>\n<summary><strong>unresolved（3）</strong></summary>\n\n',
+    expect(markdown).toContain('<details>\n<summary><b>电影（1）</b></summary>\n\n');
+    expect(markdown).toContain('#### unresolved（3）');
+    expect(markdown).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 未分类（1）</b>');
+    expect(markdown.indexOf('<summary><b>书籍（1）')).toBeLessThan(
+      markdown.indexOf('<summary><b>电影（1）'),
     );
-    expect(markdown).toContain(
-      '<summary><strong>&nbsp;&nbsp;&nbsp;&nbsp;└ 电影（1）</strong></summary>',
-    );
-    expect(markdown).toContain(
-      '<summary><strong>&nbsp;&nbsp;&nbsp;&nbsp;└ 电视剧（1）</strong></summary>',
-    );
-    expect(markdown).toContain(
-      '<summary><strong>&nbsp;&nbsp;&nbsp;&nbsp;└ 书籍（1）</strong></summary>',
+    expect(markdown.indexOf('<summary><b>电影（1）')).toBeLessThan(
+      markdown.indexOf('<summary><b>电视剧（1）'),
     );
     expect(markdown).not.toMatch(/\n{3,}/);
   });
@@ -225,25 +222,89 @@ describe('renderSummaryMarkdown — 写入条目', () => {
 
     const markdown = renderSummaryMarkdown([first], '1 path(s) ran, none failed');
 
-    expect(markdown).toContain('<strong>&nbsp;&nbsp;&nbsp;&nbsp;└ 其他（1）</strong>');
-    expect(markdown).not.toContain(
-      '<summary><strong>&nbsp;&nbsp;&nbsp;&nbsp;└ 其他（1）</strong></summary>',
+    expect(markdown).toContain('**未分类（1）**');
+    expect(markdown).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 未分类（1）</b>');
+    expect(markdown).not.toContain('<summary><b>未分类');
+  });
+
+  it('多书架时逐层折叠，单书架时使用纯文本前缀', () => {
+    const rows = reports();
+    const first = rows[0]!;
+    first.unresolved = 3;
+    first.unresolvedItems.push(
+      {
+        title: '想看的电影',
+        url: 'https://movie.douban.com/subject/10/',
+        reason: 'no-match',
+        category: 'movie',
+        shelf: 'wishlist',
+      },
+      {
+        title: '在看的电影',
+        url: 'https://movie.douban.com/subject/11/',
+        reason: 'no-match',
+        category: 'movie',
+        shelf: 'progress',
+      },
+      {
+        title: '看过的电影',
+        url: 'https://movie.douban.com/subject/12/',
+        reason: 'no-match',
+        category: 'movie',
+        shelf: 'complete',
+      },
     );
+
+    const markdown = renderSummaryMarkdown(rows, '1 path(s) ran, none failed');
+
+    expect(markdown).toContain('<summary><b>电影（3）</b></summary>');
+    expect(markdown).toContain(
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 想看（1）</b></summary>',
+    );
+    expect(markdown).toContain(
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 在看（1）</b></summary>',
+    );
+    expect(markdown).toContain(
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 看过（1）</b></summary>',
+    );
+    expect(markdown.indexOf('└ 想看')).toBeLessThan(markdown.indexOf('└ 在看'));
+    expect(markdown.indexOf('└ 在看')).toBeLessThan(markdown.indexOf('└ 看过'));
+    expect(markdown.match(/^<details>$/gm)).toHaveLength(4);
   });
 
   it('链路明细的 unresolved / failed / skipped 默认折叠', () => {
     const rows = reports();
     const first = rows[0]!;
     first.unresolved = 1;
-    first.unresolvedTitles.push('待核对条目');
+    first.unresolvedItems.push({
+      title: '待核对条目',
+      url: 'https://movie.douban.com/subject/5/',
+      reason: 'no-match',
+      category: 'movie',
+      shelf: 'wishlist',
+    });
     first.failed = 1;
+    first.failedItems.push({
+      title: '失败条目',
+      url: 'https://movie.douban.com/subject/6/',
+      reason: 'failed',
+      category: 'movie',
+      shelf: 'progress',
+    });
     first.skipped = 1;
+    first.skippedItems.push({
+      title: '跳过条目',
+      url: 'https://movie.douban.com/subject/7/',
+      reason: 'skipped',
+      category: 'movie',
+      shelf: 'complete',
+    });
 
     const markdown = renderSummaryMarkdown(rows, '4 path(s) ran, 1 FAILED');
 
-    expect(markdown).toContain('<summary><strong>unresolved（1）</strong></summary>');
-    expect(markdown).toContain('<summary><strong>failed（1）</strong></summary>');
-    expect(markdown).toContain('<summary><strong>skipped（1）</strong></summary>');
+    expect(markdown).toContain('#### unresolved（1）');
+    expect(markdown).toContain('#### failed（1）');
+    expect(markdown).toContain('#### skipped（1）');
     expect(markdown).not.toContain('<details open>');
   });
 

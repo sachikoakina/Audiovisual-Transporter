@@ -44,46 +44,38 @@ const MISSES_BEFORE_REMOVAL = 2;
 
 const KIND_ORDER = ['unresolved', 'failed', 'skipped'];
 
-/** Item-type order and display names. Mirrors `src/rules/review-vocab.ts`. / 类型顺序与显示名，与词汇模块一致。 */
+/** Item-type order and display names. / 类型顺序与显示名。 */
 const CATEGORY_ORDER = [
+  'book',
   'movie',
   'tv',
-  'anime',
-  'book',
   'music',
   'game',
   'podcast',
   'performance',
-  'other',
+  '',
 ];
 const CATEGORY_LABELS = new Map([
+  ['book', '书籍'],
   ['movie', '电影'],
   ['tv', '电视剧'],
-  ['anime', '动画'],
-  ['book', '书籍'],
   ['music', '音乐'],
   ['game', '游戏'],
   ['podcast', '播客'],
-  ['performance', '演出'],
-  ['other', '其他'],
+  ['performance', '舞台剧'],
+  ['', '未分类'],
 ]);
 
-/** User-state order and display names; `unknown` is the fallback group. / 用户状态顺序与显示名；`unknown` 是兜底分组。 */
-const SHELF_ORDER = [
-  'wishlist',
-  'progress',
-  'complete',
-  'on_hold',
-  'dropped',
-  'unknown',
-];
+const SHELF_INDENT = '&nbsp;&nbsp;&nbsp;&nbsp;└ ';
+
+/** User-state order and display names. / 用户状态顺序与显示名。 */
+const SHELF_ORDER = ['wishlist', 'progress', 'complete', 'dropped', 'unknown'];
 const SHELF_LABELS = new Map([
   ['wishlist', '想看'],
   ['progress', '在看'],
   ['complete', '看过'],
-  ['on_hold', '搁置'],
-  ['dropped', '抛弃'],
-  ['unknown', '未知'],
+  ['dropped', '搁置'],
+  ['unknown', '未分类'],
 ]);
 
 /**
@@ -108,11 +100,15 @@ function splitMeta(text) {
 
 function normalizeCategory(value) {
   const key = String(value || '').toLowerCase();
-  return CATEGORY_ORDER.includes(key) ? key : 'other';
+  if (key === 'anime') return 'tv';
+  if (!key || key === 'other') return '';
+  return CATEGORY_ORDER.includes(key) ? key : '';
 }
 
 function normalizeShelf(value) {
   const key = String(value || '').toLowerCase();
+  if (!key || key === 'unknown') return 'unknown';
+  if (key === 'on_hold') return 'dropped';
   return SHELF_ORDER.includes(key) ? key : 'unknown';
 }
 
@@ -1055,12 +1051,9 @@ export function render({
     out.push(`# ${sourceLabel(source)}（${sourceItems.length}）`);
     out.push('');
 
-    // Categories are the collapsible unit inside each path. Movie and TV open by default
-    // because they are the two types readers most often work through; all other types stay
-    // folded until requested. Keep the tags unindented and put a blank line after </summary>:
-    // that is what lets GitHub render the headings and task lists inside the HTML block.
-    // 分类是每条链路内的折叠单位。电影与电视剧默认展开，因为这两类最常直接处理；其他类型默认
-    // 收起。标签必须顶格，且 </summary> 后要留空行，GitHub 才会渲染内部的标题与任务列表。
+    // Categories are the outer collapsible unit inside each path. All categories start
+    // collapsed; the unclassified bucket is a plain bold line and never produces <details>.
+    // 分类是每条链路内最外层的折叠单位，全部默认收起；未分类只保留粗体行，不生成 <details>。
     const categories = [
       ...new Set(sourceItems.map((item) => normalizeCategory(item.category))),
     ].sort(compareCategory);
@@ -1069,31 +1062,52 @@ export function render({
         (item) => normalizeCategory(item.category) === category,
       );
       const categoryLabel = CATEGORY_LABELS.get(category) ?? category;
-      const openByDefault = category === 'movie' || category === 'tv';
+      const unclassified = category === '';
 
-      out.push(openByDefault ? '<details open>' : '<details>');
-      out.push(
-        `<summary><strong>${categoryLabel}（${categoryItems.length} 条）</strong></summary>`,
-      );
-      out.push('');
+      if (unclassified) {
+        out.push(`**${categoryLabel}（${categoryItems.length}）**`);
+        out.push('');
+      } else {
+        out.push('<details>');
+        out.push(
+          `<summary><b>${categoryLabel}（${categoryItems.length}）</b></summary>`,
+        );
+        out.push('');
+      }
 
       const kinds = [...new Set(categoryItems.map((item) => item.kind))].sort(
         compareKind,
       );
       for (const kind of kinds) {
         const kindItems = categoryItems.filter((item) => item.kind === kind);
-        out.push(`## ${kind}（${kindItems.length}）`);
+        out.push(`#### ${kind}（${kindItems.length}）`);
         out.push('');
 
         const shelves = [
           ...new Set(kindItems.map((item) => normalizeShelf(item.shelf))),
         ].sort(compareShelf);
         for (const shelf of shelves) {
-          const bucket = kindItems.filter(
-            (item) => normalizeShelf(item.shelf) === shelf,
-          );
-          out.push(`### ${SHELF_LABELS.get(shelf) ?? shelf}（${bucket.length}）`);
-          out.push('');
+          const bucket = kindItems
+            .filter((item) => normalizeShelf(item.shelf) === shelf)
+            .sort(
+              (a, b) =>
+                a.title.localeCompare(b.title, 'zh') ||
+                String(a.key).localeCompare(String(b.key)),
+            );
+          const shelfLabel = SHELF_LABELS.get(shelf) ?? shelf;
+          const folded = shelves.length > 1;
+
+          if (folded) {
+            out.push('<details>');
+            out.push(
+              `<summary><b>${SHELF_INDENT}${shelfLabel}（${bucket.length}）</b></summary>`,
+            );
+            out.push('');
+          } else {
+            out.push(`<b>${SHELF_INDENT}${shelfLabel}（${bucket.length}）</b>`);
+            out.push('');
+          }
+
           bucket.forEach((item, index) => {
             const age = daysSince(item.firstSeenAt, now);
             // Name, then link. `add()` falls back to the URL as the name when the log carried
@@ -1109,11 +1123,18 @@ export function render({
             );
           });
           out.push('');
+
+          if (folded) {
+            out.push('</details>');
+            out.push('');
+          }
         }
       }
 
-      out.push('</details>');
-      out.push('');
+      if (!unclassified) {
+        out.push('</details>');
+        out.push('');
+      }
     }
   }
 
@@ -1128,7 +1149,7 @@ export function render({
       'reason 被多条链路共用（如 `category-not-allowed`）时不做猜测，只计入上面的「无法归属」计数。',
   );
 
-  return out.join('\n');
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 // ───────────────────────────────────────────────────────────────────────────

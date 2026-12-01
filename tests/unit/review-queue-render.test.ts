@@ -137,48 +137,47 @@ describe('render — 链路作为一级标题', () => {
 });
 
 describe('render — 结果、类型与状态', () => {
-  it('groups by result under each path (H2), in unresolved → failed → skipped order', () => {
+  it('groups by result under each category (H4), in unresolved → failed → skipped order', () => {
     const skipped = item({ kind: 'skipped', reason: 'guard-target-status' });
     const text = renderText({ items: [tmdbMovie, skipped] });
     const body = section(text, '# NeoDB → TMDB（2）');
 
-    expect(body).toContain('## unresolved（1）');
-    expect(body).toContain('## skipped（1）');
-    expect(body.indexOf('## unresolved')).toBeLessThan(body.indexOf('## skipped'));
+    expect(body).toContain('#### unresolved（1）');
+    expect(body).toContain('#### skipped（1）');
+    expect(body.indexOf('#### unresolved')).toBeLessThan(body.indexOf('#### skipped'));
   });
 
-  it('renders item types as collapsible categories, opening movie and TV by default', () => {
+  it('renders item types as default-collapsed categories', () => {
     const tv = item({ category: 'tv', shelf: 'complete' });
     const text = renderText({ items: [tmdbMovie, tv, doubanBook] });
     const body = section(text, '# NeoDB → TMDB（2）');
 
-    expect(body).toContain(
-      '<details open>\n<summary><strong>电影（1 条）</strong></summary>',
-    );
-    expect(body).toContain(
-      '<details open>\n<summary><strong>电视剧（1 条）</strong></summary>',
-    );
-    expect(body.indexOf('电影（1 条）')).toBeLessThan(body.indexOf('电视剧（1 条）'));
-    expect(text).toContain(
-      '<details>\n<summary><strong>书籍（1 条）</strong></summary>',
-    );
+    expect(body).toContain('<details>\n<summary><b>电影（1）</b></summary>');
+    expect(body).toContain('<details>\n<summary><b>电视剧（1）</b></summary>');
+    expect(body.indexOf('电影（1）')).toBeLessThan(body.indexOf('电视剧（1）'));
+    expect(body).not.toContain('<details open>');
+    expect(text).toContain('<details>\n<summary><b>书籍（1）</b></summary>');
   });
 
-  it('groups by user state under each category (H3), in the fixed order', () => {
+  it('groups by user state under each category, in the fixed order', () => {
     const wishing = item({ shelf: 'wishlist' });
     const text = renderText({ items: [tmdbMovie, wishing] });
     const body = section(text, '# NeoDB → TMDB（2）');
 
-    expect(body).toContain('### 想看（1）');
-    expect(body).toContain('### 抛弃（1）');
-    expect(body.indexOf('### 想看')).toBeLessThan(body.indexOf('### 抛弃'));
+    expect(body).toContain(
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 想看（1）</b></summary>',
+    );
+    expect(body).toContain(
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 搁置（1）</b></summary>',
+    );
+    expect(body.indexOf('└ 想看')).toBeLessThan(body.indexOf('└ 搁置'));
   });
 
   it('renders the entry line with checkbox, ordinal, link, reason and age, leaving the path to the H1', () => {
     const text = renderText({ items: [bangumiUnresolved] });
     const body = section(text, '# Bangumi → NeoDB（1）');
 
-    expect(body).toContain('### 在看（1）');
+    expect(body).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 在看（1）</b>');
     expect(body).toContain(
       '- [ ] **1.** 狐妖小红娘13 黄风岭篇 — https://bgm.tv/subject/391457',
     );
@@ -188,23 +187,24 @@ describe('render — 结果、类型与状态', () => {
 });
 
 describe('render — 缺失类型与状态', () => {
-  it('folds a missing type into 其他 and a missing state into 未知', () => {
+  it('renders a missing type as 未分类 without category details and a missing state as 未分类 shelf', () => {
     const bare = item({ title: '无名', url: '', category: '', shelf: '' });
     const text = renderText({ items: [bare] });
 
-    expect(text).toContain(
-      '<details>\n<summary><strong>其他（1 条）</strong></summary>',
-    );
-    expect(text).toContain('### 未知（1）');
+    expect(text).toContain('**未分类（1）**');
+    expect(text).not.toContain('<summary><b>未分类');
+    expect(text).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 未分类（1）</b>');
   });
 
   it('counts every entry exactly once at every level', () => {
     const text = renderText({ items: [tmdbMovie, doubanBook, bangumiUnresolved] });
     const h1 = [...text.matchAll(/^# .+（(\d+)）$/gm)].map((m) => Number(m[1]));
     const categories = [
-      ...text.matchAll(/<summary><strong>.+（(\d+) 条）<\/strong><\/summary>/g),
+      ...text.matchAll(/(?<!└ )<summary><b>.+（(\d+)）<\/b><\/summary>/g),
     ].map((m) => Number(m[1]));
-    const shelves = [...text.matchAll(/^### .+（(\d+)）$/gm)].map((m) => Number(m[1]));
+    const shelves = [
+      ...text.matchAll(/(?:<summary><b>|<b>)(?:&nbsp;)+└ .+（(\d+)）/g),
+    ].map((m) => Number(m[1]));
 
     expect(h1.reduce((a, b) => a + b, 0)).toBe(3);
     expect(categories.reduce((a, b) => a + b, 0)).toBe(3);
@@ -346,7 +346,7 @@ describe('parseLogs — 类型与状态', () => {
     expect(entry).toMatchObject({
       title: 'Medalist',
       url: '',
-      category: 'other',
+      category: '',
       shelf: 'unknown',
     });
   });

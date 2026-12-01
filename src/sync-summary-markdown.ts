@@ -144,6 +144,58 @@ const WRITTEN_CATEGORY_LABELS: Record<string, string> = {
   other: '其他',
 };
 
+const REVIEW_CATEGORY_ORDER = [
+  'book',
+  'movie',
+  'tv',
+  'music',
+  'game',
+  'podcast',
+  'performance',
+  '',
+] as const;
+
+const REVIEW_CATEGORY_LABELS: Record<string, string> = {
+  book: '书籍',
+  movie: '电影',
+  tv: '电视剧',
+  music: '音乐',
+  game: '游戏',
+  podcast: '播客',
+  performance: '舞台剧',
+  '': '未分类',
+};
+
+const REVIEW_SHELF_ORDER = [
+  'wishlist',
+  'progress',
+  'complete',
+  'dropped',
+  'unknown',
+] as const;
+
+const REVIEW_SHELF_LABELS: Record<string, string> = {
+  wishlist: '想看',
+  progress: '在看',
+  complete: '看过',
+  dropped: '搁置',
+  unknown: '未分类',
+};
+
+function normalizeReviewCategory(category?: string): string {
+  const key = (category || '').trim().toLowerCase();
+  if (key === 'anime') return 'tv';
+  if (!key || key === 'other') return '';
+  return REVIEW_CATEGORY_LABELS[key] != null ? key : '';
+}
+
+function normalizeReviewShelf(shelf?: string): string {
+  const key = (shelf || '').trim().toLowerCase();
+  if (!key || key === 'unknown') return 'unknown';
+  if (key === 'on_hold') return 'dropped';
+  return REVIEW_SHELF_LABELS[key] != null ? key : 'unknown';
+}
+
 function writtenCategoryLabel(category?: string): string {
   if (!category) return WRITTEN_CATEGORY_LABELS.other;
   return WRITTEN_CATEGORY_LABELS[category] ?? WRITTEN_CATEGORY_LABELS.other;
@@ -164,24 +216,30 @@ function formatSourceDetail(item: ReviewDetail, platform: string): string {
 /** Nested details do not indent automatically; use an HTML entity so the prefix survives. / 嵌套 details 不自动缩进，用实体保留前缀。 */
 const SHELF_INDENT = '&nbsp;&nbsp;&nbsp;&nbsp;└ ';
 
-function groupReviewDetailsByCategory(
+function groupReviewDetailsByShelf(
   items: readonly ReviewDetail[],
-): Array<{ category: string; items: ReviewDetail[] }> {
+): Array<{ shelf: string; items: ReviewDetail[] }> {
   const groups = new Map<string, ReviewDetail[]>();
   for (const item of items) {
-    const category =
-      item.category && WRITTEN_CATEGORY_LABELS[item.category] ? item.category : 'other';
-    const bucket = groups.get(category) ?? [];
+    const shelf = normalizeReviewShelf(item.shelf);
+    const bucket = groups.get(shelf) ?? [];
     bucket.push(item);
-    groups.set(category, bucket);
+    groups.set(shelf, bucket);
   }
   return [...groups.entries()]
     .sort(
       ([a], [b]) =>
-        WRITTEN_CATEGORY_ORDER.indexOf(a as (typeof WRITTEN_CATEGORY_ORDER)[number]) -
-        WRITTEN_CATEGORY_ORDER.indexOf(b as (typeof WRITTEN_CATEGORY_ORDER)[number]),
+        REVIEW_SHELF_ORDER.indexOf(a as (typeof REVIEW_SHELF_ORDER)[number]) -
+        REVIEW_SHELF_ORDER.indexOf(b as (typeof REVIEW_SHELF_ORDER)[number]),
     )
-    .map(([category, categoryItems]) => ({ category, items: categoryItems }));
+    .map(([shelf, shelfItems]) => ({
+      shelf,
+      items: [...shelfItems].sort(
+        (a, b) =>
+          a.title.localeCompare(b.title, 'zh') ||
+          (a.url || '').localeCompare(b.url || ''),
+      ),
+    }));
 }
 
 function groupWrittenItemsByCategory(
@@ -217,7 +275,7 @@ export function renderSummaryMarkdown(reports: PathReport[], headline: string): 
     '',
     '**计数关系**：Scanned 是分母，其余五项是对它的划分，彼此互不重合 —— `written + unchanged + skipped + unresolved + failed = scanned`，每条链路的 `self-check` 行会校验这一点，**五条链路一视同仁**（`NeoDB → TMDB` 的评分与 watchlist 也按条目计，字段分项单独打印）。State 列的取值：`TOLERATED` 表示该链路失败但被 `SYNC_DOUBAN_REQUIRED=0` 免除了退出码；`dry-run` 表示这一轮什么都没发出去，计数是「本来会写什么」。',
     '',
-    '**明细小节**：按链路分组，每条链路一个 `### 来源 → 目标` 标题，其下再按档位分 `#### unresolved（N）`、`#### failed（N）`、`#### skipped（N）`。顺序固定为 `unresolved` → `failed` → `skipped`，空档位不产生标题，三档全零的链路连 `###` 标题都不出现 —— 与待核对名单的分组规则一致。`unresolved` 逐条列出（最多 200 条，编号即位置）；`failed` / `skipped` 按**原因**分组 —— 同一原因超过 20 条时折叠成一行，带上条数与示例，因为一轮完整运行里 `unchanged-since-last-run` 这类机械跳过动辄数百条，逐条展开会把真正需要处理的几条埋掉。折叠行的数字与节标题的计数同源，不会对不上。三档都用 Markdown 有序列表、**各自从 1 起**：`unresolved` 的编号即位置，`failed` / `skipped` 的编号只表示「本节第几条可见记录」—— 折叠行一次代表多条，编号不与条数一一对应。',
+    '**明细小节**：按链路分组，每条链路一个 `### 来源 → 目标` 标题；其下先按分类折叠（书籍 / 电影 / 电视剧 / 音乐 / 游戏 / 播客 / 舞台剧），分类内再按档位分 `#### unresolved（N）`、`#### failed（N）`、`#### skipped（N）`，其下再按书架分组。分类固定顺序，空分类不产生标题，三档全零的链路连 `###` 标题都不出现 —— 与待核对名单的分组规则一致。未分类只保留 `**未分类（N）**`，不生成分类 `<details>`；单书架不生成书架 `<details>`，改用带 `&nbsp;&nbsp;&nbsp;&nbsp;└ ` 前缀的粗体行。`unresolved` 逐条列出（最多 200 条，编号即位置）；`failed` / `skipped` 按**原因**分组 —— 同一原因超过 20 条时折叠成一行，带上条数与示例，因为一轮完整运行里 `unchanged-since-last-run` 这类机械跳过动辄数百条，逐条展开会把真正需要处理的几条埋掉。三档都用 Markdown 有序列表、**各自从 1 起**：`unresolved` 的编号即位置，`failed` / `skipped` 的编号只表示「本节第几条可见记录」—— 折叠行一次代表多条，编号不与条数一一对应。',
     '',
     '| Path | Scanned | Written | Unchanged | Skipped | Unresolved | Failed | State |',
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
@@ -297,25 +355,171 @@ export function renderSummaryMarkdown(reports: PathReport[], headline: string): 
 }
 
 /**
- * One path's detail block: a single `### 来源 → 目标` heading, then one `#### 档位（N）` per
- * non-empty kind. Grouping by path rather than repeating the path inside three sibling headings
- * means the reader sees "everything that happened to Bangumi → NeoDB" as one unit, and the
- * heading they scan for is the same string the console log and the review list use.
+ * One path's detail block: a single `### 来源 → 目标` heading, then category blocks, each with
+ * `#### unresolved / failed / skipped` and a final shelf layer. This keeps the path, category,
+ * kind and shelf vocabulary identical to the review list and console log.
  *
- * 单条链路的明细块：一个 `### 来源 → 目标` 标题，其下每个非空档位一个 `#### 档位（N）`。按链路分组
- * 而不是把链路名重复进三个同级标题里，读者因此能把「Bangumi → NeoDB 这一轮发生了什么」看成
- * 一整块，而且他扫视时找的那个词，与控制台日志、待核对名单里是同一个。
+ * 单条链路的明细块：一个 `### 来源 → 目标` 标题，其下按分类分块，每块内再分
+ * `#### unresolved / failed / skipped`，最后按书架分组。链路、分类、结局、书架的用词与
+ * 待核对名单、控制台日志保持一致。
+ */
+type DetailKind = 'unresolved' | 'failed' | 'skipped';
+
+const REVIEW_KIND_ORDER: DetailKind[] = ['unresolved', 'failed', 'skipped'];
+
+function unresolvedItemsForSummary(r: PathReport): ReviewDetail[] {
+  if (r.unresolvedItems.length > 0) return r.unresolvedItems;
+  return r.unresolvedTitles.map((title) => ({
+    title,
+    url: '',
+    reason: 'unresolved',
+    category: '',
+    shelf: 'unknown',
+  }));
+}
+
+function itemsForKind(r: PathReport, kind: DetailKind): ReviewDetail[] {
+  if (kind === 'unresolved') return unresolvedItemsForSummary(r);
+  return kind === 'failed' ? r.failedItems : r.skippedItems;
+}
+
+function totalForKind(r: PathReport, kind: DetailKind): number {
+  return kind === 'unresolved' ? r.unresolved : r[kind];
+}
+
+function appendKindEntries(
+  lines: string[],
+  kind: DetailKind,
+  items: readonly ReviewDetail[],
+  total: number,
+  platform: string,
+): void {
+  if (total === 0) return;
+
+  pushBlank(lines);
+  lines.push(`#### ${kind}（${total}）`);
+  pushBlank(lines);
+  if (kind !== 'unresolved') {
+    lines.push(SUMMARY_DETAIL_INTRO[kind]);
+    pushBlank(lines);
+  }
+
+  const shelves = groupReviewDetailsByShelf(items);
+  for (const shelf of shelves) {
+    const folded = shelves.length > 1;
+    const shelfTitle = `${REVIEW_SHELF_LABELS[shelf.shelf] ?? shelf.shelf}（${shelf.items.length}）`;
+    if (folded) {
+      startShelf(lines, shelfTitle);
+    } else {
+      appendShelfHeading(lines, shelfTitle);
+    }
+
+    if (kind === 'unresolved') {
+      const listed = shelf.items.slice(0, MAX_SUMMARY_TITLES);
+      listed.forEach((item, index) => {
+        lines.push(`${index + 1}. ${formatSourceDetail(item, platform)}`);
+      });
+      if (listed.length < shelf.items.length) {
+        lines.push(`- … and ${shelf.items.length - listed.length} more`);
+      }
+    } else {
+      const rendered = renderDetailLines(shelf.items, SUMMARY_DETAIL_LIMITS, (item) =>
+        formatSourceDetail(item, platform),
+      );
+      rendered.lines.forEach((line, index) => {
+        lines.push(`${index + 1}. ${line}`);
+      });
+      if (rendered.omitted > 0) {
+        lines.push(`- … and ${rendered.omitted} more`);
+      }
+    }
+
+    if (folded) endCollapsibleSection(lines);
+  }
+
+  if (items.length !== total) {
+    pushBlank(lines);
+    lines.push(
+      `_Detail covers ${items.length} of ${total}; the table above is authoritative._`,
+    );
+  }
+}
+
+/**
+ * One path's detail block, outermost category first:
+ *   ### path
+ *     <details> category
+ *       #### kind
+ *         <details> shelf / plain shelf line
+ * 单条链路的明细块：最外层分类，其次结局，最后书架。
  */
 function appendPathDetails(lines: string[], r: PathReport): void {
-  // Three empty sections under an empty `### Path` heading would only pad the page.
-  // 三档全零还挂一个空的 `### 链路` 标题，只会把页面撑长。
   if (r.unresolved + r.failed + r.skipped === 0) {
     return;
   }
   lines.push('', `### ${r.label}`);
-  appendUnresolvedSummary(lines, r);
-  appendDetailSummary(lines, 'failed', r.failed, r.failedItems, r.label);
-  appendDetailSummary(lines, 'skipped', r.skipped, r.skippedItems, r.label);
+
+  const byKind = new Map<DetailKind, ReviewDetail[]>();
+  for (const kind of REVIEW_KIND_ORDER) {
+    byKind.set(kind, itemsForKind(r, kind));
+  }
+
+  const categories = [
+    ...new Set(
+      [...byKind.values()].flatMap((items) =>
+        items.map((item) => normalizeReviewCategory(item.category)),
+      ),
+    ),
+  ].sort(
+    (a, b) =>
+      REVIEW_CATEGORY_ORDER.indexOf(a as (typeof REVIEW_CATEGORY_ORDER)[number]) -
+      REVIEW_CATEGORY_ORDER.indexOf(b as (typeof REVIEW_CATEGORY_ORDER)[number]),
+  );
+
+  const platform = sourcePlatformOf(r.label);
+  for (const category of categories) {
+    const categoryItems = new Map<DetailKind, ReviewDetail[]>();
+    let categoryTotal = 0;
+    for (const kind of REVIEW_KIND_ORDER) {
+      const items = (byKind.get(kind) ?? []).filter(
+        (item) => normalizeReviewCategory(item.category) === category,
+      );
+      categoryItems.set(kind, items);
+      categoryTotal += items.length;
+    }
+    if (categoryTotal === 0) continue;
+
+    const unclassified = category === '';
+    if (unclassified) {
+      pushBlank(lines);
+      lines.push(`**未分类（${categoryTotal}）**`);
+      pushBlank(lines);
+    } else {
+      startCollapsibleSection(
+        lines,
+        `${REVIEW_CATEGORY_LABELS[category] ?? category}（${categoryTotal}）`,
+        'b',
+      );
+      pushBlank(lines);
+    }
+
+    for (const kind of REVIEW_KIND_ORDER) {
+      appendKindEntries(
+        lines,
+        kind,
+        categoryItems.get(kind) ?? [],
+        totalForKind(r, kind),
+        platform,
+      );
+    }
+
+    if (!unclassified) endCollapsibleSection(lines);
+  }
+
+  if (r.reviewLog) {
+    pushBlank(lines);
+    lines.push(describeReviewLog(r.reviewLog));
+  }
 }
 
 /** Start a native, default-collapsed section whose title is the trigger. / 开始一个标题即触发器的原生折叠小节。 */
@@ -325,9 +529,13 @@ function pushBlank(lines: string[]): void {
   }
 }
 
-function startCollapsibleSection(lines: string[], title: string): void {
+function startCollapsibleSection(
+  lines: string[],
+  title: string,
+  tag: 'strong' | 'b' = 'strong',
+): void {
   pushBlank(lines);
-  lines.push('<details>', `<summary><strong>${title}</strong></summary>`);
+  lines.push('<details>', `<summary><${tag}>${title}</${tag}></summary>`);
 }
 
 /** End a collapsible section. / 结束折叠小节。 */
@@ -337,69 +545,14 @@ function endCollapsibleSection(lines: string[]): void {
 }
 
 function startShelf(lines: string[], title: string): void {
-  startCollapsibleSection(lines, `${SHELF_INDENT}${title}`);
+  startCollapsibleSection(lines, `${SHELF_INDENT}${title}`, 'b');
   pushBlank(lines);
 }
 
 function appendShelfHeading(lines: string[], title: string): void {
   pushBlank(lines);
-  lines.push(`<strong>${SHELF_INDENT}${title}</strong>`);
+  lines.push(`<b>${SHELF_INDENT}${title}</b>`);
   pushBlank(lines);
-}
-
-function appendUnresolvedSummary(lines: string[], r: PathReport): void {
-  if (r.unresolved === 0) {
-    return;
-  }
-  startCollapsibleSection(lines, `unresolved（${r.unresolved}）`);
-  pushBlank(lines);
-
-  // Ordered list on purpose: the summary is read against the count in the heading, so a
-  // numbered entry doubles as a position ("#37 of 44"). A bullet list gave no such anchor and
-  // made "how far down the list am I" unanswerable.
-  // 刻意用有序列表：读者会拿清单与标题里的数字对照，编号即位置（「44 条里的第 37 条」）。
-  // 无序列表给不了这种参照，看的人无法回答「我看到第几条了」。
-  const platform = sourcePlatformOf(r.label);
-  const groups = groupReviewDetailsByCategory(r.unresolvedItems);
-
-  if (groups.length === 0) {
-    appendShelfHeading(lines, `${writtenCategoryLabel('other')}（${r.unresolved}）`);
-    const fallback = r.unresolvedTitles
-      .slice(0, MAX_SUMMARY_TITLES)
-      .map((title) => `${platform} · ${title}`);
-    fallback.forEach((title, index) => {
-      lines.push(`${index + 1}. ${title}`);
-    });
-    if (fallback.length < r.unresolved) {
-      lines.push(`- … and ${r.unresolved - fallback.length} more`);
-    }
-  } else if (groups.length === 1) {
-    const only = groups[0]!;
-    appendShelfHeading(
-      lines,
-      `${writtenCategoryLabel(only.category)}（${only.items.length}）`,
-    );
-    only.items.forEach((item, index) => {
-      lines.push(`${index + 1}. ${formatSourceDetail(item, platform)}`);
-    });
-  } else {
-    for (const group of groups) {
-      startShelf(
-        lines,
-        `${writtenCategoryLabel(group.category)}（${group.items.length}）`,
-      );
-      group.items.forEach((item, index) => {
-        lines.push(`${index + 1}. ${formatSourceDetail(item, platform)}`);
-      });
-      endCollapsibleSection(lines);
-    }
-  }
-
-  if (r.reviewLog) {
-    pushBlank(lines);
-    lines.push(describeReviewLog(r.reviewLog));
-  }
-  endCollapsibleSection(lines);
 }
 
 /**
@@ -421,76 +574,3 @@ const SUMMARY_DETAIL_INTRO: Record<'failed' | 'skipped', string> = {
   skipped:
     '按同步规则主动跳过，不计为失败 —— 其中既有一轮就几百条的机械跳过（如增量命中、本轮重复），也有真该看一眼的配置缺口（如某分类没配 Notion 数据源）。',
 };
-
-function appendDetailSummary(
-  lines: string[],
-  kind: 'failed' | 'skipped',
-  total: number,
-  items: readonly ReviewDetail[],
-  label: string,
-): void {
-  if (total === 0) {
-    return;
-  }
-
-  // Numbered like `unresolved`, so all three sections of one path read the same way, and a
-  // reader scanning top-down can say "I am at line 7". But the number counts *rendered
-  // lines*, not entries: a collapsed reason line stands for many at once, and `maxLines`
-  // can cut the section short, so "line #7" is not "entry #7". The count in the section
-  // heading stays authoritative. See `rules/review-detail.ts`.
-  // 与 `unresolved` 一样编号，于是同一条链路的三档读法一致，自上而下扫视时能说「我看到第 7
-  // 行了」。但这个编号数的是**渲染出来的行**，不是条目：折叠行一次代表很多条，`maxLines`
-  // 还会截断本节，所以「第 7 行」不等于「第 7 条」，条目数以小节标题里的计数为准。
-  // 见 `rules/review-detail.ts`。
-  startCollapsibleSection(lines, `${kind}（${total}）`);
-  pushBlank(lines);
-  lines.push(SUMMARY_DETAIL_INTRO[kind]);
-
-  const platform = sourcePlatformOf(label);
-  const groups = groupReviewDetailsByCategory(items);
-
-  const appendRendered = (groupItems: readonly ReviewDetail[]): void => {
-    const { lines: rendered, omitted } = renderDetailLines(
-      groupItems,
-      SUMMARY_DETAIL_LIMITS,
-      (item) => formatSourceDetail(item, platform),
-    );
-    rendered.forEach((line, index) => {
-      lines.push(`${index + 1}. ${line}`);
-    });
-    if (omitted > 0) {
-      // Bullet, not a number: this is "how many are left", not one more row in the list above —
-      // the same rule the `unresolved` tail follows.
-      // 项目符号而非编号：这是「还剩多少」，不是上面清单里的又一行 —— 与 `unresolved` 的尾行同规则。
-      lines.push(`- … and ${omitted} more`);
-    }
-  };
-
-  if (groups.length === 0) {
-    appendRendered(items);
-  } else if (groups.length === 1) {
-    const only = groups[0]!;
-    appendShelfHeading(
-      lines,
-      `${writtenCategoryLabel(only.category)}（${only.items.length}）`,
-    );
-    appendRendered(only.items);
-  } else {
-    for (const group of groups) {
-      startShelf(
-        lines,
-        `${writtenCategoryLabel(group.category)}（${group.items.length}）`,
-      );
-      appendRendered(group.items);
-      endCollapsibleSection(lines);
-    }
-  }
-
-  if (items.length !== total) {
-    pushBlank(lines);
-    lines.push(
-      `_Detail covers ${items.length} of ${total}; the table above is authoritative._`,
-    );
-  }
-  endCollapsibleSection(lines);
-}
