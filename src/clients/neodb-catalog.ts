@@ -560,6 +560,16 @@ async function findDoubanLinkedTwinCandidates(
         const rule = titleMatchRuleOf(fromBangumi, hit);
         if (rule === 'reject') continue;
 
+        const fromForm = mediaFormOf(fromBangumi);
+        const hitForm = mediaFormOf(hit);
+        const crossForm =
+          (fromForm === 'movie' && hitForm === 'tv') ||
+          (fromForm === 'tv' && hitForm === 'movie');
+        // Cross-form title matches cannot use the normal ±1 tolerance: a same-title
+        // movie one year later is usually a different work.
+        // 跨 tv/movie 的标题匹配不能使用普通 ±1 容差：晚一年的同名电影通常是另一作品。
+        const candidateYearTolerance = crossForm ? 0 : yearTolerance;
+
         if (rule === 'movie' || rule === 'book') {
           const strong = strongTitleMatchOf(rule, fromBangumi, hit);
           if (strong === 'conflict') continue;
@@ -598,7 +608,7 @@ async function findDoubanLinkedTwinCandidates(
         // evidence, whenever the source year is known.
         // 搜索结果缺年份过去会被当成通过；源端年份已知时，未知不是证据。
         if (expectedYear != null && actualYear == null) continue;
-        if (!yearMatches(expectedYear, actualYear, yearTolerance)) continue;
+        if (!yearMatches(expectedYear, actualYear, candidateYearTolerance)) continue;
         candidates.push(hit);
       }
     }

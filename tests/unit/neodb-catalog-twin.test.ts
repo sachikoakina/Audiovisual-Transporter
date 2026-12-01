@@ -693,7 +693,7 @@ describe('findDoubanLinkedTwinByTitle', () => {
     expect(twin?.uuid).toBe('correct-tv-season');
   });
 
-  it('applies the shared year tolerance to a cross-form candidate', async () => {
+  it('rejects a cross-form candidate one year away', async () => {
     neodbClient.mockImplementation(() => ({
       json: async () => ({
         data: [
@@ -723,7 +723,7 @@ describe('findDoubanLinkedTwinByTitle', () => {
       1,
     );
 
-    expect(twin?.uuid).toBe('movie-next-year');
+    expect(twin).toBeNull();
   });
 
   it('prefers a same-form movie over a TV candidate', () => {

@@ -167,7 +167,7 @@
 
 `source` 模式下，`SYNC_BANGUMI_NEODB_VISIBILITY` 不是所有条目的统一目标值；只有源端 `private` 缺失时才回退到目标现有值或该配置值。完整规则见 [五条同步链路](sync-paths.md) 的 ④《可见性》。
 
-④ 的标题候选年份差与 ⑤ 共用 `SYNC_YEAR_TOLERANCE`（默认 `1`；设为 `0` 时只允许同年）。
+④ 的同形态标题候选年份差与 ⑤ 共用 `SYNC_YEAR_TOLERANCE`（默认 `1`；设为 `0` 时只允许同年）。④ 的 `TVSeason ↔ movie` 跨形态候选固定严格同年，不受该变量放宽。
 
 `created_time` 按 `SYNC_BANGUMI_NEODB_MARK_TIME_POLICY` 处理：
 
