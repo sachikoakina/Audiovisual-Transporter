@@ -745,6 +745,55 @@ describe('findDoubanLinkedTwinByTitle', () => {
     expect(result.item?.uuid).toBe('movie-candidate');
   });
 
+  it('hydrates search hits before comparing Bangumi ids', async () => {
+    const searchHit = item({
+      uuid: 'euphoria-specials',
+      api_url: 'https://neodb.social/api/tv/season/euphoria-specials',
+      category: 'tv',
+      title: 'Euphoria (Specials)',
+      display_title: 'Euphoria (Specials)',
+      localized_title: [{ lang: 'en', text: 'Specials' }],
+      year: 2020,
+      external_resources: [{ url: 'https://movie.douban.com/subject/35209008/' }],
+    });
+    const detail = item({
+      uuid: 'euphoria-specials',
+      category: 'tv',
+      title: 'Euphoria (Specials)',
+      display_title: 'Euphoria (Specials)',
+      localized_title: [{ lang: 'en', text: 'Specials' }],
+      year: 2020,
+      external_resources: [
+        { url: 'https://movie.douban.com/subject/35209008/' },
+        { url: 'https://bgm.tv/subject/317731' },
+      ],
+    });
+    neodbClient.mockImplementation((path: string) => ({
+      json: async () =>
+        path.includes('catalog/search') ? { data: [searchHit] } : detail,
+    }));
+
+    const twin = await findDoubanLinkedTwinByTitle(
+      item({
+        uuid: 'rabbit-sing-for-you',
+        category: 'tv',
+        title: '请问您今天要来点兔子吗？？～Sing for You～',
+        display_title: '请问您今天要来点兔子吗？？～Sing for You～',
+        localized_title: [
+          { lang: 'en', text: 'Specials' },
+          { lang: 'zh-cn', text: '特别篇' },
+        ],
+        year: 2019,
+        external_resources: [{ url: 'https://bgm.tv/subject/260772' }],
+      }),
+      ['请问您今天要来点兔子吗？？～Sing for You～'],
+      'tv',
+      2019,
+    );
+
+    expect(twin).toBeNull();
+  });
+
   it('does not search generic season labels and rejects conflicting external ids', async () => {
     const queries: string[] = [];
     neodbClient.mockImplementation(

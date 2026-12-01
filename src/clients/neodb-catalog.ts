@@ -534,18 +534,23 @@ async function findDoubanLinkedTwinCandidates(
     : [undefined];
   const seenUuid = new Set<string>([fromBangumi.uuid]);
   const candidates: NeodbItem[] = [];
-  const yearCache = new Map<string, number | undefined>();
+  const detailCache = new Map<string, NeodbItem | null>();
+
+  const candidateDetail = async (candidate: NeodbItem): Promise<NeodbItem> => {
+    if (!candidate.api_url) return candidate;
+    if (detailCache.has(candidate.uuid)) {
+      return detailCache.get(candidate.uuid) ?? candidate;
+    }
+    const detail = await getNeodbItemDetail(candidate.api_url);
+    detailCache.set(candidate.uuid, detail);
+    return detail ?? candidate;
+  };
 
   const candidateYear = async (candidate: NeodbItem): Promise<number | undefined> => {
     const inline = itemYear(candidate);
     if (inline != null) return inline;
-    if (!candidate.api_url) return undefined;
-    if (yearCache.has(candidate.uuid)) return yearCache.get(candidate.uuid);
-
-    const detail = await getNeodbItemDetail(candidate.api_url);
-    const year = detail ? itemYear(detail) : undefined;
-    yearCache.set(candidate.uuid, year);
-    return year;
+    const detail = await candidateDetail(candidate);
+    return itemYear(detail);
   };
 
   for (const cat of categories) {
@@ -554,14 +559,21 @@ async function findDoubanLinkedTwinCandidates(
       for (const hit of hits) {
         if (!hit.uuid || seenUuid.has(hit.uuid)) continue;
         seenUuid.add(hit.uuid);
-        if (!extractDoubanUrlFromNeodb(hit)) continue;
-        if (hasConflictingBangumiIds(fromBangumi, hit)) continue;
 
-        const rule = titleMatchRuleOf(fromBangumi, hit);
+        // Search responses may omit external_resources (especially the Bangumi link) and
+        // localized titles. Hydrate before filtering so a different Bangumi id can veto the
+        // candidate and generic aliases can be evaluated against the full record.
+        // 搜索响应可能缺少外链（尤其是 Bangumi）与本地化标题；先补详情，让不同的 Bangumi id
+        // 能参与硬冲突判断，也让通用别名基于完整条目判断。
+        const candidate = await candidateDetail(hit);
+        if (!extractDoubanUrlFromNeodb(candidate)) continue;
+        if (hasConflictingBangumiIds(fromBangumi, candidate)) continue;
+
+        const rule = titleMatchRuleOf(fromBangumi, candidate);
         if (rule === 'reject') continue;
 
         const fromForm = mediaFormOf(fromBangumi);
-        const hitForm = mediaFormOf(hit);
+        const hitForm = mediaFormOf(candidate);
         const crossForm =
           (fromForm === 'movie' && hitForm === 'tv') ||
           (fromForm === 'tv' && hitForm === 'movie');
@@ -571,20 +583,20 @@ async function findDoubanLinkedTwinCandidates(
         const candidateYearTolerance = crossForm ? 0 : yearTolerance;
 
         if (rule === 'movie' || rule === 'book') {
-          const strong = strongTitleMatchOf(rule, fromBangumi, hit);
+          const strong = strongTitleMatchOf(rule, fromBangumi, candidate);
           if (strong === 'conflict') continue;
           if (strong === 'match') {
-            candidates.push(hit);
+            candidates.push(candidate);
             continue;
           }
         }
 
         if (rule === 'tv') {
-          const seasons = seasonsCompatible(fromBangumi, hit);
+          const seasons = seasonsCompatible(fromBangumi, candidate);
           if (!seasons.ok) continue;
         }
 
-        const hitKeys = collectNeodbItemTitleKeys(hit);
+        const hitKeys = collectNeodbItemTitleKeys(candidate);
         const matchesAuthoritative = [...authoritativeKeys].some((key) =>
           hitKeys.has(key),
         );
@@ -597,19 +609,19 @@ async function findDoubanLinkedTwinCandidates(
           if (!matchesGeneric || authoritativeKeys.size > 0) continue;
           if (expectedYear == null) continue;
 
-          const actualYear = await candidateYear(hit);
+          const actualYear = await candidateYear(candidate);
           if (actualYear == null || actualYear !== expectedYear) continue;
-          candidates.push(hit);
+          candidates.push(candidate);
           continue;
         }
 
-        const actualYear = await candidateYear(hit);
+        const actualYear = await candidateYear(candidate);
         // A missing search-result year used to pass as a match. Treat it as unknown, not as
         // evidence, whenever the source year is known.
         // 搜索结果缺年份过去会被当成通过；源端年份已知时，未知不是证据。
         if (expectedYear != null && actualYear == null) continue;
         if (!yearMatches(expectedYear, actualYear, candidateYearTolerance)) continue;
-        candidates.push(hit);
+        candidates.push(candidate);
       }
     }
   }
