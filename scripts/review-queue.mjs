@@ -162,24 +162,6 @@ const SOURCE_ORDER = [...SOURCE_LABELS.keys()];
 const compareSource = (a, b) =>
   SOURCE_ORDER.indexOf(a) - SOURCE_ORDER.indexOf(b) || byText(String(a), String(b));
 
-/**
- * GFM task marker — the "have I dealt with it" box.
- *
- * The number is deliberately *not* the list marker. GitHub sets `list-style-type: none` on
- * task-list items so the checkbox can occupy the marker slot, which silently eats an
- * `1. [ ] title` list marker: the rendered panel then shows boxes with no visible numbering at
- * all. The ordinal therefore goes into the item text (`**3.**`), where no stylesheet can take it
- * away. Setting this constant to `''` drops the checkbox and leaves the numbering untouched.
- *
- * GFM 任务标记 —— 「我处理了没」那个方框。
- *
- * 编号**刻意不放在列表标记里**。GitHub 给任务列表项设了 `list-style-type: none`，好让复选框
- * 占住标记位，于是 `1. [ ] 标题` 的列表标记会被悄悄吃掉：渲染出来的面板只有一排方框，看不到
- * 任何编号。因此序号写进条目正文（`**3.**`），任何样式表都拿不走它。把这个常量改成 `''`
- * 只会去掉方框，编号不受影响。
- */
-const TASK_BOX = '[ ] ';
-
 // ───────────────────────────────────────────────────────────────────────────
 // Log parsing
 // 日志解析
@@ -1115,11 +1097,10 @@ export function render({
             // 名称在前、链接在后。日志里没有更好的名字时 `add()` 会退化成用 URL 当名称；再拼一次
             // 链接只多出噪声。
             const link = item.url && item.url !== item.title ? ` — ${item.url}` : '';
-            // Bullet + checkbox + the ordinal in the text; see `TASK_BOX` for why the number
-            // cannot be the list marker.
-            // 项目符号 + 复选框 + 写在正文里的序号；编号为何不能当列表标记，见 `TASK_BOX`。
+            // Ordered list marker is the visible ordinal; no task-list checkbox.
+            // 使用有序列表标记承载编号，不再使用待办复选框。
             out.push(
-              `- ${TASK_BOX}**${index + 1}.** ${item.title}${link} · ${item.reason} · 已存在 ${age} 天`,
+              `${index + 1}. ${item.title}${link} · ${item.reason} · 已存在 ${age} 天`,
             );
           });
           out.push('');

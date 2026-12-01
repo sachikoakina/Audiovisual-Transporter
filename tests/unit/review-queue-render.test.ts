@@ -173,14 +173,13 @@ describe('render — 结果、类型与状态', () => {
     expect(body.indexOf('└ 想看')).toBeLessThan(body.indexOf('└ 搁置'));
   });
 
-  it('renders the entry line with checkbox, ordinal, link, reason and age, leaving the path to the H1', () => {
+  it('renders the entry line as an ordered list item with link, reason and age', () => {
     const text = renderText({ items: [bangumiUnresolved] });
     const body = section(text, '# Bangumi → NeoDB（1）');
 
     expect(body).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 在看（1）</b>');
-    expect(body).toContain(
-      '- [ ] **1.** 狐妖小红娘13 黄风岭篇 — https://bgm.tv/subject/391457',
-    );
+    expect(body).toContain('1. 狐妖小红娘13 黄风岭篇 — https://bgm.tv/subject/391457');
+    expect(body).not.toContain('- [ ]');
     expect(text).toContain('· neodb-unresolved · 已存在 0 天');
     expect(body).not.toContain('（Bangumi → NeoDB）');
   });
