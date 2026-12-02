@@ -262,7 +262,8 @@ function isGenericSeasonTitle(title: string): boolean {
     /^(?:season|s)\d+$/.test(key) ||
     /^第\d+季$/.test(key) ||
     /^シーズン\d+$/.test(key) ||
-    /^시즌\d+$/.test(key)
+    /^시즌\d+$/.test(key) ||
+    /^(?:specials?|especiales|especiais|特别篇|特別篇|特別編|extras?)$/.test(key)
   );
 }
 
@@ -553,6 +554,9 @@ async function findDoubanLinkedTwinCandidates(
     return itemYear(detail);
   };
 
+  const fromForm = mediaFormOf(fromBangumi);
+  const fromHasBangumiId = bangumiIdOf(fromBangumi) != null;
+
   for (const cat of categories) {
     for (const query of searchTitles) {
       const hits = await searchNeodbCatalog(query, cat);
@@ -560,27 +564,59 @@ async function findDoubanLinkedTwinCandidates(
         if (!hit.uuid || seenUuid.has(hit.uuid)) continue;
         seenUuid.add(hit.uuid);
 
-        // Search responses may omit external_resources (especially the Bangumi link) and
-        // localized titles. Hydrate before filtering so a different Bangumi id can veto the
-        // candidate and generic aliases can be evaluated against the full record.
-        // 搜索响应可能缺少外链（尤其是 Bangumi）与本地化标题；先补详情，让不同的 Bangumi id
-        // 能参与硬冲突判断，也让通用别名基于完整条目判断。
-        const candidate = await candidateDetail(hit);
+        const preliminaryRule = titleMatchRuleOf(fromBangumi, hit);
+        if (preliminaryRule === 'reject') continue;
+
+        const hitKeys = collectNeodbItemTitleKeys(hit);
+        const preliminaryAuthoritative = [...authoritativeKeys].some((key) =>
+          hitKeys.has(key),
+        );
+        const preliminaryGeneric = [...genericKeys].some((key) => hitKeys.has(key));
+        const hitYear = itemYear(hit);
+        const hitForm = mediaFormOf(hit);
+        const crossForm =
+          (fromForm === 'movie' && hitForm === 'tv') ||
+          (fromForm === 'tv' && hitForm === 'movie');
+        const candidateYearTolerance = crossForm ? 0 : yearTolerance;
+
+        // Do the cheap rejections against the search payload first. A full detail request is
+        // expensive and unnecessary for a generic-only alias, a mismatched year, or a
+        // cross-form candidate that is already outside tolerance.
+        // 先用搜索响应做廉价过滤：只命中通用别名、年份已超差、跨形态且年份不同的候选，
+        // 不值得再请求详情。
+        const hasLocalizedTitle = Boolean(hit.localized_title?.length);
+        if (!preliminaryAuthoritative && hasLocalizedTitle) {
+          if (authoritativeKeys.size > 0 || !preliminaryGeneric) continue;
+          if (expectedYear == null) continue;
+          if (hitYear != null && hitYear !== expectedYear) continue;
+        }
+        if (
+          expectedYear != null &&
+          hitYear != null &&
+          !yearMatches(expectedYear, hitYear, candidateYearTolerance)
+        ) {
+          continue;
+        }
+
+        const needsDetail =
+          !hasLocalizedTitle ||
+          !extractDoubanUrlFromNeodb(hit) ||
+          hitYear == null ||
+          (fromHasBangumiId && !bangumiIdOf(hit)) ||
+          (fromBangumi.parent_uuid != null && !hit.parent_uuid);
+        const candidate = needsDetail ? await candidateDetail(hit) : hit;
+
         if (!extractDoubanUrlFromNeodb(candidate)) continue;
         if (hasConflictingBangumiIds(fromBangumi, candidate)) continue;
 
         const rule = titleMatchRuleOf(fromBangumi, candidate);
         if (rule === 'reject') continue;
 
-        const fromForm = mediaFormOf(fromBangumi);
-        const hitForm = mediaFormOf(candidate);
-        const crossForm =
-          (fromForm === 'movie' && hitForm === 'tv') ||
-          (fromForm === 'tv' && hitForm === 'movie');
-        // Cross-form title matches cannot use the normal ±1 tolerance: a same-title
-        // movie one year later is usually a different work.
-        // 跨 tv/movie 的标题匹配不能使用普通 ±1 容差：晚一年的同名电影通常是另一作品。
-        const candidateYearTolerance = crossForm ? 0 : yearTolerance;
+        const finalHitForm = mediaFormOf(candidate);
+        const finalCrossForm =
+          (fromForm === 'movie' && finalHitForm === 'tv') ||
+          (fromForm === 'tv' && finalHitForm === 'movie');
+        const finalYearTolerance = finalCrossForm ? 0 : yearTolerance;
 
         if (rule === 'movie' || rule === 'book') {
           const strong = strongTitleMatchOf(rule, fromBangumi, candidate);
@@ -596,11 +632,11 @@ async function findDoubanLinkedTwinCandidates(
           if (!seasons.ok) continue;
         }
 
-        const hitKeys = collectNeodbItemTitleKeys(candidate);
+        const finalKeys = collectNeodbItemTitleKeys(candidate);
         const matchesAuthoritative = [...authoritativeKeys].some((key) =>
-          hitKeys.has(key),
+          finalKeys.has(key),
         );
-        const matchesGeneric = [...genericKeys].some((key) => hitKeys.has(key));
+        const matchesGeneric = [...genericKeys].some((key) => finalKeys.has(key));
 
         if (!matchesAuthoritative) {
           // A generic season title may participate in search, but when the source has a real
@@ -620,7 +656,7 @@ async function findDoubanLinkedTwinCandidates(
         // evidence, whenever the source year is known.
         // 搜索结果缺年份过去会被当成通过；源端年份已知时，未知不是证据。
         if (expectedYear != null && actualYear == null) continue;
-        if (!yearMatches(expectedYear, actualYear, candidateYearTolerance)) continue;
+        if (!yearMatches(expectedYear, actualYear, finalYearTolerance)) continue;
         candidates.push(candidate);
       }
     }

@@ -745,7 +745,7 @@ describe('findDoubanLinkedTwinByTitle', () => {
     expect(result.item?.uuid).toBe('movie-candidate');
   });
 
-  it('hydrates search hits before comparing Bangumi ids', async () => {
+  it('rejects a generic season hit without requesting detail', async () => {
     const searchHit = item({
       uuid: 'euphoria-specials',
       api_url: 'https://neodb.social/api/tv/season/euphoria-specials',
@@ -768,10 +768,14 @@ describe('findDoubanLinkedTwinByTitle', () => {
         { url: 'https://bgm.tv/subject/317731' },
       ],
     });
-    neodbClient.mockImplementation((path: string) => ({
-      json: async () =>
-        path.includes('catalog/search') ? { data: [searchHit] } : detail,
-    }));
+    let detailCalls = 0;
+    neodbClient.mockImplementation((path: string) => {
+      if (!path.includes('catalog/search')) detailCalls += 1;
+      return {
+        json: async () =>
+          path.includes('catalog/search') ? { data: [searchHit] } : detail,
+      };
+    });
 
     const twin = await findDoubanLinkedTwinByTitle(
       item({
@@ -792,6 +796,64 @@ describe('findDoubanLinkedTwinByTitle', () => {
     );
 
     expect(twin).toBeNull();
+    expect(detailCalls).toBe(0);
+  });
+
+  it('hydrates a plausible hit before comparing Bangumi ids', async () => {
+    const searchHit = item({
+      uuid: 'exact-title-wrong-bangumi',
+      api_url: 'https://neodb.social/api/tv/season/exact-title-wrong-bangumi',
+      category: 'tv',
+      title: '请问您今天要来点兔子吗？？～Sing for You～',
+      display_title: '请问您今天要来点兔子吗？？～Sing for You～',
+      localized_title: [
+        { lang: 'zh-cn', text: '请问您今天要来点兔子吗？？～Sing for You～' },
+      ],
+      year: 2019,
+      external_resources: [{ url: 'https://movie.douban.com/subject/35209008/' }],
+    });
+    const detail = item({
+      uuid: 'exact-title-wrong-bangumi',
+      category: 'tv',
+      title: '请问您今天要来点兔子吗？？～Sing for You～',
+      display_title: '请问您今天要来点兔子吗？？～Sing for You～',
+      localized_title: [
+        { lang: 'zh-cn', text: '请问您今天要来点兔子吗？？～Sing for You～' },
+      ],
+      year: 2019,
+      external_resources: [
+        { url: 'https://movie.douban.com/subject/35209008/' },
+        { url: 'https://bgm.tv/subject/317731' },
+      ],
+    });
+    let detailCalls = 0;
+    neodbClient.mockImplementation((path: string) => {
+      if (!path.includes('catalog/search')) detailCalls += 1;
+      return {
+        json: async () =>
+          path.includes('catalog/search') ? { data: [searchHit] } : detail,
+      };
+    });
+
+    const twin = await findDoubanLinkedTwinByTitle(
+      item({
+        uuid: 'rabbit-sing-for-you',
+        category: 'tv',
+        title: '请问您今天要来点兔子吗？？～Sing for You～',
+        display_title: '请问您今天要来点兔子吗？？～Sing for You～',
+        localized_title: [
+          { lang: 'zh-cn', text: '请问您今天要来点兔子吗？？～Sing for You～' },
+        ],
+        year: 2019,
+        external_resources: [{ url: 'https://bgm.tv/subject/260772' }],
+      }),
+      ['请问您今天要来点兔子吗？？～Sing for You～'],
+      'tv',
+      2019,
+    );
+
+    expect(twin).toBeNull();
+    expect(detailCalls).toBe(1);
   });
 
   it('does not search generic season labels and rejects conflicting external ids', async () => {
