@@ -641,7 +641,7 @@ SYNC_BANGUMI_NEODB_VISIBILITY=2
 ## 匹配
 
 ```text
-NeoDB TMDB 外链（类型必须一致）
+NeoDB TMDB 外链（类型不一致仅告警，仍采用）
   → IMDb（只接受同 movie/tv）
   → 精确标题 + 必需年份（默认 ±1 年）
   → TV 季：去季号父剧标题 + 年份
@@ -680,7 +680,7 @@ NeoDB TMDB 外链（类型必须一致）
 
 ## 未匹配原因
 
-⑤ 区分九种未匹配原因（`no-tmdb-match`、`no-neodb-year`、`no-neodb-year-fetch-failed`、`tmdb-link-type-mismatch`、`tmdb-link-fetch-failed`、`imdb-no-match`、`tmdb-search-empty`、`tmdb-ambiguous`、`tmdb-season-parent-missing`），**逐条含义与档位见 [`reference.md` 的 reason 总表](reference.md#reason-总表slug--链路--档位--日志形态)** —— 那里是全仓 reason 的唯一出处。
+⑤ 区分八种未匹配原因（`no-tmdb-match`、`no-neodb-year`、`no-neodb-year-fetch-failed`、`tmdb-link-fetch-failed`、`imdb-no-match`、`tmdb-search-empty`、`tmdb-ambiguous`、`tmdb-season-parent-missing`），**逐条含义与档位见 [`reference.md` 的 reason 总表](reference.md#reason-总表slug--链路--档位--日志形态)** —— 那里是全仓 reason 的唯一出处。
 
 只有一条需要在这里强调：`no-neodb-year-fetch-failed` 计入 **`failed`** 而不是 `unresolved`，因为 TMDB 根本没被问到，重跑就能回答；把它记成「没有对应条目」会让报表说谎。
 

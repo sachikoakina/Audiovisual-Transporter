@@ -315,14 +315,13 @@ function reviewDetailReasons(source: string): Set<string> {
  * new member shows up there first and this list is what forces it to be accounted for here too.
  * 通过变量而非字面量赋值的 reason，手工列出并注名其来源联合类型。`neodb-to-tmdb.ts` 写的是
  * `reason: resolution.reason`，而 `resolution` 是 `TmdbResolution`，其落空分支携带 `NoMatchReason`。
- * 下面就是那九个值；`verify-tmdb-mapping.ts` 与 `verify-rules.ts` 已钉住该联合的成员，因此新增成员
+ * 下面就是那八个值；`verify-tmdb-mapping.ts` 与 `verify-rules.ts` 已钉住该联合的成员，因此新增成员
  * 会先在那边暴露，而这份清单会强制它在这里也被交代。
  */
 const RESOLUTION_REASONS = [
   'no-tmdb-match',
   'no-neodb-year',
   'no-neodb-year-fetch-failed',
-  'tmdb-link-type-mismatch',
   'tmdb-link-fetch-failed',
   'imdb-no-match',
   'tmdb-search-empty',

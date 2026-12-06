@@ -81,7 +81,6 @@ NeoDB、Bangumi、TMDB 的请求间隔由对应客户端实现，部分间隔可
 | `no-tmdb-match`              | 可用的匹配方式均未找到目标                 |
 | `no-neodb-year`              | NeoDB 条目没有可用于标题匹配的年份         |
 | `no-neodb-year-fetch-failed` | 读取 NeoDB 条目年份失败                    |
-| `tmdb-link-type-mismatch`    | NeoDB 的 TMDB 外链媒体类型与条目分类不一致 |
 | `tmdb-link-fetch-failed`     | 外链指向的 TMDB 条目无法读取               |
 | `imdb-no-match`              | IMDb 查找没有得到相同媒体类型的结果        |
 | `tmdb-search-empty`          | 标题搜索没有返回候选                       |
@@ -145,7 +144,6 @@ NeoDB、Bangumi、TMDB 的请求间隔由对应客户端实现，部分间隔可
 | `no-tmdb-match`              | ⑤    | unresolved | 哨兵                                               |
 | `no-neodb-year`              | ⑤    | unresolved | 哨兵                                               |
 | `no-neodb-year-fetch-failed` | ⑤    |   failed   | 路由                                               |
-| `tmdb-link-type-mismatch`    | ⑤    | unresolved | 仅报表                                             |
 | `tmdb-link-fetch-failed`     | ⑤    | unresolved | 仅报表                                             |
 | `imdb-no-match`              | ⑤    | unresolved | 仅报表                                             |
 | `tmdb-search-empty`          | ⑤    | unresolved | 仅报表                                             |

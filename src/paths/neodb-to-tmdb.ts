@@ -36,7 +36,6 @@ import {
   extractImdbIdFromNeodb,
   extractNeodbYear,
   extractTmdbTargetFromNeodb,
-  isLinkTypeCompatible,
   resolveTmdbOperations,
   toShelfType,
 } from '../rules/tmdb-mapping';
@@ -841,7 +840,6 @@ type NoMatchReason =
   | 'no-tmdb-match'
   | 'no-neodb-year'
   | 'no-neodb-year-fetch-failed'
-  | 'tmdb-link-type-mismatch'
   | 'tmdb-link-fetch-failed'
   | 'imdb-no-match'
   | 'tmdb-search-empty'
@@ -895,29 +893,24 @@ async function resolveTmdbTarget(
   let linkFailure: NoMatchReason | null = null;
   const tmdbLink = extractTmdbTargetFromNeodb(item);
   if (tmdbLink) {
-    // A cross-type link is not a near miss, it is a different entity: a `category: tv` item cannot
-    // legitimately live on `movie/N`. The shelf reports such a link as the *most* trustworthy level,
-    // so it is the one place where a wrong entry is adopted with no comparison at all — the type
-    // check is the minimum evidence required before trusting it.
-    // 跨类型的外链不是「差一点」，而是另一个实体：`category: tv` 的条目不可能合理地落在
-    // `movie/N` 上。外链是书架标称「最可信」的那一级，也是唯一一处完全不做比较就采信的地方 ——
-    // 类型一致是采信它之前所需的最低证据。
-    if (!isLinkTypeCompatible(tmdbLink.mediaType, mediaType)) {
-      linkFailure = 'tmdb-link-type-mismatch';
+    // Anime TV seasons, OVAs and films are classified inconsistently across catalogues. The
+    // NeoDB link is user-maintained evidence; a media-type difference is a warning, not a veto.
+    // 动画的剧集、OVA 与剧场版在不同数据源中的类型划分并不稳定。NeoDB 外链是人工维护的
+    // 证据，类型不同只告警，不再硬拒绝。
+    if (tmdbLink.mediaType !== mediaType) {
       consola.warn(
-        `NeoDB TMDB link points at ${tmdbLink.mediaType}:${tmdbLink.id}, ` +
-          `but the item is ${mediaType}; ignoring the link and falling through to lookup.`,
+        `NeoDB TMDB link type differs: link=${tmdbLink.mediaType}:${tmdbLink.id}, ` +
+          `item=${mediaType}; trusting the link.`,
       );
-    } else {
-      const target = await getTmdbById(tmdbLink.mediaType, tmdbLink.id);
-      if (target) {
-        ctx.counters.matchedTmdbLink += 1;
-        consola.info(`Matched via NeoDB TMDB link: ${targetKey(target)}`);
-        warnOnLinkYearDrift(item, target, ctx);
-        return { target };
-      }
-      linkFailure = 'tmdb-link-fetch-failed';
     }
+    const target = await getTmdbById(tmdbLink.mediaType, tmdbLink.id);
+    if (target) {
+      ctx.counters.matchedTmdbLink += 1;
+      consola.info(`Matched via NeoDB TMDB link: ${targetKey(target)}`);
+      warnOnLinkYearDrift(item, target, ctx);
+      return { target };
+    }
+    linkFailure = 'tmdb-link-fetch-failed';
   }
 
   let imdbNoMatch = false;
