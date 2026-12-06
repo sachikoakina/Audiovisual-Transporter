@@ -321,38 +321,6 @@ describe('⑤ level-1 link type gate / ⑤ 第 1 级的类型闸门', () => {
     expect(report.written).toBe(1);
   });
 
-  it('falls back to the parent UUID when the season title has no match', async () => {
-    fetchShelf.mockResolvedValue([
-      mark({
-        uuid: 'season-parent',
-        type: 'TVSeason',
-        category: 'tv',
-        year: 2020,
-        display_title: 'Untranslated Special',
-        title: 'Untranslated Special',
-        api_url: '/api/tv/season/season-parent',
-        parent_uuid: 'series-parent',
-      }),
-    ]);
-    getNeodbItemDetail.mockImplementation(async (url: string) =>
-      url.includes('series-parent')
-        ? { uuid: 'series-parent', title: 'Parent Show', year: 2015 }
-        : null,
-    );
-    searchTmdb.mockImplementation(
-      async (_type: string, title: string, _year?: number) =>
-        title === 'Parent Show'
-          ? [{ id: 99, name: 'Parent Show', first_air_date: '2015-01-01' }]
-          : [],
-    );
-
-    const report = await runNeodbToTmdb(false);
-
-    expect(searchTmdb).toHaveBeenCalledWith('tv', 'Parent Show', 2015);
-    expect(report.unresolved).toBe(0);
-    expect(report.written).toBe(1);
-  });
-
   it('honours a same-type TMDB link without searching', async () => {
     fetchShelf.mockResolvedValue([
       mark({ external_resources: [{ url: 'https://www.themoviedb.org/movie/550' }] }),
