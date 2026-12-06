@@ -103,7 +103,7 @@ export const CATEGORY_TO_BANGUMI_TYPES: Partial<
 };
 
 /** A single NeoDB progress pair to POST. / 待 POST 的一组 NeoDB 进度值。 */
-export type NeodbProgressPayload = {
+type NeodbProgressPayload = {
   type: NeodbProgressType;
   value: string;
 };
@@ -178,7 +178,7 @@ export function neodbItemSupportsProgress(
  * What Douban → Bangumi would send for one subject, and whether anything must be sent at all.
  * 豆瓣 → Bangumi 对某个条目将要发送的内容，以及是否真的需要发送。
  */
-export type BangumiWritePlan = {
+type BangumiWritePlan = {
   /** Collection type to send. / 要发送的收藏类型。 */
   type: BangumiCollectionType;
   /** Rating to send — either the incoming one or the preserved Bangumi one. / 要发送的评分。 */

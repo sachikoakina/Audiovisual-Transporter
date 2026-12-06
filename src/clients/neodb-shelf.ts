@@ -81,7 +81,7 @@ export async function getNeodbMark(uuid: string): Promise<ReadResult<NeodbMark>>
   }
 }
 
-export type MarkNeodbOptions = {
+type MarkNeodbOptions = {
   shelfType: ItemStatus | string;
   comment?: string | null;
   /** Douban 1–5 stars; will be converted to a 0–10 grade. Pass null to clear. / 豆瓣 1–5 星；会换算为 0–10 分。传 null 表示清空。 */
@@ -135,7 +135,7 @@ export async function markNeodbItem(
   }
 }
 
-export type NeodbProgress = {
+type NeodbProgress = {
   type: NeodbProgressType | null;
   value: string | null;
 };
@@ -366,7 +366,7 @@ export async function fetchShelfPage(options: {
  * 只有链路⑤调用它。`maxPages` 默认取 `NEODB_MAX_PAGES`；全量模式传入 `Infinity`，一直走到
  * API 自己表示没有下一页为止。
  */
-export type ShelfPageVisitor = (
+type ShelfPageVisitor = (
   marks: NeodbPagedMark['data'],
 ) => boolean | Promise<boolean>;
 

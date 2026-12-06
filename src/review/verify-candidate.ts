@@ -30,9 +30,9 @@ export type ReviewCandidate = {
   reason?: string;
 };
 
-export type VerifyStatus = 'resolved' | 'still-unresolved' | 'ambiguous' | 'error';
+type VerifyStatus = 'resolved' | 'still-unresolved' | 'ambiguous' | 'error';
 
-export type VerifyResult = {
+type VerifyResult = {
   key: string;
   status: VerifyStatus;
   matchedBy?: string;

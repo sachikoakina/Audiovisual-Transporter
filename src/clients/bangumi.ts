@@ -74,7 +74,7 @@ function logUnauthorized(): void {
 }
 
 /** Bangumi infobox entry; `版本:*` values contain nested key/value pairs. / Bangumi 信息表项。 */
-export type BangumiInfoboxItem = {
+type BangumiInfoboxItem = {
   key: string;
   value: string | { k: string; v: string }[];
 };
@@ -143,7 +143,7 @@ export type BangumiCollection = {
   subject?: BangumiSubject;
 };
 
-export type BangumiUser = {
+type BangumiUser = {
   id: number;
   username: string;
   nickname: string;
@@ -520,7 +520,7 @@ export function bangumiPlatformForm(platform?: string): 'tv' | 'movie' | null {
   return null;
 }
 
-export type BangumiMatchOptions = {
+type BangumiMatchOptions = {
   sourceForm?: 'tv' | 'movie' | null;
   resolveForm?: (
     subject: BangumiSubject,

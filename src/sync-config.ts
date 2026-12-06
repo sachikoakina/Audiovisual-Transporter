@@ -157,7 +157,7 @@ const BANGUMI_CATEGORY_ALIASES: Record<string, BangumiNeodbCategory> = {
  * 解析后的白名单，刻意保持三态。`none` 与 `all` 必须区分开，这样写错分类名时会**失败在关闭
  * 一侧**（不同步任何东西，并且明确告知），而不是悄悄退化成「全部同步」。
  */
-export type CategoryAllowlist<T extends string> =
+type CategoryAllowlist<T extends string> =
   | { mode: 'all' }
   | { mode: 'none'; raw: string }
   | { mode: 'set'; values: ReadonlySet<T> };

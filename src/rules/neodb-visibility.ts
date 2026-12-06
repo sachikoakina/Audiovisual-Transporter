@@ -9,7 +9,7 @@
  */
 export type NeodbVisibilityMode = 'target' | 'source';
 
-export type NeodbVisibilityPlan = {
+type NeodbVisibilityPlan = {
   visibility: number;
   reason: 'target' | 'source-private' | 'source-public' | 'source-missing';
 };

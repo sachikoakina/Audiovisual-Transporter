@@ -13,7 +13,7 @@
 import type { BangumiCollectionType, BangumiSubjectType, ShelfType } from '../types';
 import type { NeodbResolutionVia } from '../clients/neodb-catalog';
 
-export type StatusGuard = 'off' | 'no-downgrade';
+type StatusGuard = 'off' | 'no-downgrade';
 
 export type TargetClaim = {
   subjectId: number;

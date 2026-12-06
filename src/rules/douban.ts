@@ -121,7 +121,7 @@ export function doubanStarsToTenPoint(rating: number | null | undefined): number
 // ───────────────────────────────────────────────────────────────────────────
 
 /** One row: a status vocabulary, the category it implies, and the link that identifies that category. / 一行：一套状态词汇、它对应的分类，以及标识该分类的链接形状。 */
-export type DoubanItemRule = {
+type DoubanItemRule = {
   statuses: Record<string, ItemStatus>;
   category: ItemCategory;
   idPattern: RegExp;
