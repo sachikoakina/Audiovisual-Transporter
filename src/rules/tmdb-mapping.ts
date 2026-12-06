@@ -201,6 +201,14 @@ export function extractImdbIdFromNeodb(item: NeodbItem): string | null {
   return null;
 }
 
+/** Remove a trailing language marker such as `(英)` or `[日]` for search only. / 为搜索去掉尾部语言标记。 */
+function withoutLanguageMarker(title: string): string {
+  return title
+    .replace(/\s*[（(]\s*(?:英|日|中|港|台|美|韩|法|德|意|西|俄)\s*[)）]\s*$/u, '')
+    .replace(/\s*[[【]\s*(?:英|日|中|港|台|美|韩|法|德|意|西|俄)\s*[\]】]\s*$/u, '')
+    .trim();
+}
+
 /** Candidate titles for search: display_title, title, then localized titles. / 用于搜索的候选标题：display_title、title，然后是本地化标题。 */
 export function collectTitles(item: NeodbItem): string[] {
   const seen = new Set<string>();
@@ -212,6 +220,12 @@ export function collectTitles(item: NeodbItem): string[] {
     }
     seen.add(trimmed);
     out.push(trimmed);
+
+    const cleaned = withoutLanguageMarker(trimmed);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
   };
 
   push(item.display_title);

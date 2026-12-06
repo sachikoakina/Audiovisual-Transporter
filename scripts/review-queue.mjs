@@ -84,7 +84,7 @@ const SHELF_LABELS = new Map([
  * 逐条日志行末尾的 `{category|shelf}`。花括号使它不与 `标题[链接]` 混淆；旧日志没有它，回落到
  * `other` / `unknown`。
  */
-const META_PATTERN = /\s*\{([a-z]+)\|([a-z_]+)\}\s*\.?$/;
+const META_PATTERN = /\s*\{([a-z]+)\|([a-z_]+)\}(?:\s+reason=([a-z0-9-]+))?\s*\.?$/;
 
 function splitMeta(text) {
   const match = META_PATTERN.exec(text);

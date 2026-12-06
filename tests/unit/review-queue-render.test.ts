@@ -306,9 +306,9 @@ describe('parseLogs — 类型与状态', () => {
     });
   });
 
-  it('reads the ⑤ link and suffix', () => {
+  it('reads the ⑤ link, suffix and trailing reason', () => {
     const [entry] = parse(
-      '[warn] No TMDB match; skip Medalist[https://neodb.social/movie/1] {movie|dropped}.\n',
+      '[warn] No TMDB match; skip Medalist[https://neodb.social/movie/1] {movie|dropped} reason=tmdb-search-empty.\n',
     );
 
     expect(entry).toMatchObject({

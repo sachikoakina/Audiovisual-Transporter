@@ -678,12 +678,9 @@ async function syncMark(
       // print a title with no address at all.
       // 前缀被名单解析器与日志契约锁住；链接与 `{category|shelf}` 后缀追加在其后 —— 名单要按这两
       // 者分组，而 ⑤ 过去只打标题、连地址都没有。
-      consola.warn(`No TMDB match; skip ${label}${link} ${suffix}.`);
-      if (resolution.reason !== 'no-tmdb-match') {
-        consola.debug(
-          `  ${label}: ${resolution.reason} — title search was not attempted.`,
-        );
-      }
+      consola.warn(
+        `No TMDB match; skip ${label}${link} ${suffix} reason=${resolution.reason}.`,
+      );
     }
     const logged = upsertReviewEntry(unmatchedLogFile, {
       source: 'neodb→tmdb',
@@ -961,7 +958,9 @@ async function resolveTmdbTarget(
 
   let sawResults = false;
   let seasonParentMissing = false;
+  const searchedTitles = new Set<string>();
   for (const title of collectTitles(item)) {
+    searchedTitles.add(title);
     const results = await searchTmdb(mediaType, title, year.year);
     if (results.length > 0) {
       sawResults = true;
@@ -984,6 +983,8 @@ async function resolveTmdbTarget(
     const parents = collectSeasonParentTitles(item);
     seasonParentMissing = parents.length === 0;
     for (const title of parents) {
+      if (searchedTitles.has(title)) continue;
+      searchedTitles.add(title);
       const results = await searchTmdb('tv', title, year.year);
       if (results.length > 0) {
         sawResults = true;
@@ -1002,6 +1003,42 @@ async function resolveTmdbTarget(
         };
       }
       await tmdbThrottle();
+    }
+  }
+
+  // A TV season carries the parent series UUID even when its title has no parseable season
+  // marker (OVA / specials / localized titles). Fetch the parent only after title searches miss.
+  // TV 季即使标题没有可解析的季标记（OVA/特别篇/本地化标题），也带有父剧 UUID；
+  // 只在标题搜索全部失败后才请求父剧，避免正常条目多一次网络请求。
+  if (mediaType === 'tv' && item.parent_uuid) {
+    const parent = await getNeodbItemDetail(`/api/tv/${item.parent_uuid}`);
+    await neodbThrottle();
+    if (parent) {
+      const parentYear = extractNeodbYear(parent) ?? year.year;
+      for (const title of collectTitles(parent)) {
+        if (searchedTitles.has(title)) continue;
+        searchedTitles.add(title);
+        const results = await searchTmdb('tv', title, parentYear);
+        if (results.length > 0) {
+          sawResults = true;
+        }
+        const hit = pickExactTmdbMatch(
+          results,
+          title,
+          parentYear,
+          neodbTmdbConfig.yearTolerance,
+        );
+        if (hit) {
+          ctx.counters.matchedSearch += 1;
+          consola.info(`Matched TV parent via parent_uuid "${title}": tv:${hit.id}`);
+          return {
+            target: { mediaType: 'tv', id: hit.id, title: hit.title ?? hit.name },
+          };
+        }
+        await tmdbThrottle();
+      }
+    } else {
+      seasonParentMissing = true;
     }
   }
 
