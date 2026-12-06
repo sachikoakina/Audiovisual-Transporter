@@ -90,11 +90,13 @@ function asNumber(value: string | number | null | undefined): number | null {
 
 /**
  * Normalise a source's category to the queue's vocabulary. Numbers are Bangumi subject types;
- * strings are Douban / NeoDB names. Anything unrecognised becomes `other`, because dropping the
- * entry would hide the very gap the list exists to show.
+ * strings are Douban / NeoDB names. Anything unrecognised becomes `other` at this layer because
+ * dropping the entry would hide the very gap the list exists to show; the review renderer folds
+ * `other` and the empty category into the displayed 未分类 bucket.
  *
  * 把源端的分类收敛到名单词汇。数字按 Bangumi subject type 解释，字符串按豆瓣／NeoDB 名称解释；
- * 认不出的归入 `other` —— 丢弃条目会让名单藏起它本该暴露的缺口。
+ * 这一层认不出的归入 `other` —— 丢弃条目会让名单藏起它本该暴露的缺口；名单渲染时再把 `other`
+ * 与空分类合并为「未分类」。
  */
 export function normalizeReviewCategory(
   value: string | number | null | undefined,

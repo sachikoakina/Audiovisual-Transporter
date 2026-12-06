@@ -2,7 +2,7 @@
 
 本页只记录 Actions 的触发、输入、凭据、产物与排障；本地命令见 [README](../README.md)。
 
-## `sync` 工作流
+## `Scheduled sync` 工作流
 
 `.github/workflows/scheduled-sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）定时运行，也支持手动触发。作业使用 Node.js 24，执行 `npm ci` 与 `npm run verify:all`，验证通过后才运行同步。
 
@@ -20,7 +20,7 @@
 
 工作流权限只有 `contents: read`，并设置 `concurrency: sync`、`cancel-in-progress: false`，避免两次同步争用 `.cache` 状态或重复写入。
 
-## `keepalive` 工作流
+## `Repository keepalive` 工作流
 
 `.github/workflows/repository-keepalive.yml` 独立运行，每 **周一 03:17 UTC** 检查一次默认分支最后一次提交时间：
 
@@ -28,7 +28,7 @@
 - 超过 45 天：创建一个空提交并推送到 `main`；
 - 手动触发时可传 `force=true`，立即验证提交与推送是否正常。
 
-它只用于避免公开仓库因 60 天无活动而自动禁用 `sync` 等定时工作流。`sync` 本身不负责保活，仍保持 `contents: read`；`keepalive` 单独使用 `contents: write`，并设置独立的 `concurrency: keepalive`，因此不会与同步任务争用锁或修改同步逻辑。
+它只用于避免公开仓库因 60 天无活动而自动禁用 `Scheduled sync` 等定时工作流。`Scheduled sync` 本身不负责保活，仍保持 `contents: read`；`Repository keepalive` 单独使用 `contents: write`，并设置独立的 `concurrency: keepalive`，因此不会与同步任务争用锁或修改同步逻辑。
 
 手动验证：
 
@@ -45,9 +45,9 @@ gh api repos/sachikoakina/Audiovisual-Transporter/actions/workflows \
   --jq '.workflows[] | [.name, .state, .path] | @tsv'
 ```
 
-期望 `sync` 与 `keepalive` 都是 `active`；出现 `disabled_inactivity` 时需要手动启用，并强制执行一次 `keepalive`。
+期望 `Scheduled sync` 与 `Repository keepalive` 都是 `active`；出现 `disabled_inactivity` 时需要手动启用，并强制执行一次 `Repository keepalive`。
 
-## `ci` 工作流与 Dependabot
+## `Pull request verification` 与 Dependabot
 
 `.github/workflows/pull-request-verify.yml` 在 `pull_request` 上运行：
 
@@ -58,7 +58,7 @@ npm run lint
 npm run verify:all
 ```
 
-Dependabot 的 npm 更新仍由 `.github/dependabot.yml` 每周检查，但 ESLint 相关依赖被放在同一个 PR 中，避免 `@eslint/js` 与 `eslint` 主版本错位。PR 必须通过 `ci` 后再合并；当前不启用自动合并。
+Dependabot 的 npm 更新仍由 `.github/dependabot.yml` 每周检查，但 ESLint 相关依赖被放在同一个 PR 中，避免 `@eslint/js` 与 `eslint` 主版本错位。PR 必须通过 `Pull request verification` 后再合并；当前不启用自动合并。
 
 ## Secrets 与 Variables
 
@@ -83,9 +83,9 @@ Dependabot 的 npm 更新仍由 `.github/dependabot.yml` 每周检查，但 ESLi
 sync-report-<run_id>-<YYYYMMDDTHHmmssZ>   保留 7 天
 ```
 
-随后 `review-queue` 在 `sync` 完成事件后运行：
+随后 `Sync review queue` 在 `Scheduled sync` 完成事件后运行：
 
-1. 读取该次 `Run the sync` 日志与 `sync-report.json`；
+1. 读取该次同步步骤（`npm run sync`）日志与 `sync-report.json`；
 2. 恢复上一轮 `review-state-*`；
 3. 合并新增/移除/未覆盖条目，写 `review-state`；
 4. 上传 `review-state-<sync_run_id>-<UTC>-stock`，保留 90 天。
@@ -191,7 +191,7 @@ removed 很大，missedRuns 普遍为 2
 
 ### 定向复核（可选）
 
-`REVIEW_VERIFY_MODE` 开启后，review-queue 在 `merge` 之后、写 state 之前复核候选：
+`REVIEW_VERIFY_MODE` 开启后，`Sync review queue` 在 `merge` 之后、写 state 之前复核候选：
 
 ```text
 只读日志 + report
@@ -225,7 +225,7 @@ removed 很大，missedRuns 普遍为 2
 | `error`            | 保留，下一轮重试     |
 
 复核只读，不写 NeoDB/Bangumi/TMDB/Notion；失败不阻断 state 上传。  
-review-queue 需要 `npm ci` 和只读凭据；配置见 [配置说明](configuration.md)。
+`Sync review queue` 需要 `npm ci` 和只读凭据；配置见 [配置说明](configuration.md)。
 
 ## 缓存与游标
 
@@ -233,7 +233,7 @@ review-queue 需要 `npm ci` 和只读凭据；配置见 [配置说明](configur
 
 ## 排障顺序
 
-1. **`Run the sync` 日志**：看第一个 `failed` / `aborted` / `No TMDB match` / `duplicate target`。
+1. **同步步骤（`npm run sync`）日志**：看第一个 `failed` / `aborted` / `No TMDB match` / `duplicate target`。
 2. **`sync-report.json`**：看 `failedItems`、`unresolvedItems`、`capped`、`truncated`。
 3. **Job Summary**：看每条链路的 `scanned/written/unchanged/skipped/unresolved/failed` 是否对账。
 4. **review-state**：看条目是否进入待核对名单、`missedRuns` 是否已满足移除条件。

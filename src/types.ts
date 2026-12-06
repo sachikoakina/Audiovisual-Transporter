@@ -468,9 +468,9 @@ export type ReviewDetail = {
   /**
    * Item type, normalised to the review vocabulary (`movie` / `tv` / `book` …). Optional because
    * an entry can be created without one — a summary-level failure, or an older report. The queue
-   * folds a missing value into `other` rather than dropping the entry.
+   * folds a missing value into the unclassified bucket (`''`) rather than dropping the entry.
    * 条目类型，已收敛到名单词汇。可缺省：汇总级失败或旧报表本来就没有类型；名单会把它归入
-   * `other`，而不是丢掉条目。
+   * 未分类（`''`），而不是丢掉条目。
    */
   category?: string;
   /**

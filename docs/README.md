@@ -15,7 +15,7 @@
 | 内容                   | 唯一出处            | 其余文件的处理                 |
 | ---------------------- | ------------------- | ------------------------------ |
 | 状态文件（`.cache/*`） | `reference.md`      | 其他文件只留指向               |
-| ⑤ 未匹配原因（9 种）   | `reference.md`      | `sync-paths.md` 只点名         |
+| ⑤ 未匹配原因（8 种）   | `reference.md`      | `sync-paths.md` 只点名         |
 | ④ 两 reason 的差异     | `reference.md`      | `sync-paths.md` 指向           |
 | 状态映射 / 写入字段    | `sync-paths.md`     | `configuration.md` 不写行为    |
 | Secrets / 手动输入     | `github-actions.md` | `README.md` 保留入口简表       |

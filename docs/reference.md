@@ -47,7 +47,7 @@ Notion 写入只保留目标 data source 已存在的属性。NeoDB 标记请求
 scanned = written + unchanged + skipped + unresolved + failed
 ```
 
-`review-queue.mjs` 会解析各链路的日志格式并结合 JSON 报告补全条目分类、状态和扫描覆盖范围。日志文案、`{category|shelf}` 后缀和报告身份字段属于跨脚本契约；调整时需同时核对 `scripts/review-queue.mjs`、`src/sync-report.ts` 与 `src/types.ts`。
+`review-queue.mjs` 会解析各链路的日志格式并结合 JSON 报告补全条目分类、状态和扫描覆盖范围。日志文案、`{category|shelf}` 后缀（部分无匹配行还带 `reason=`）和报告身份字段属于跨脚本契约；调整时需同时核对 `scripts/review-queue.mjs`、`src/sync-report.ts` 与 `src/types.ts`。
 
 ## 状态文件与留档
 
@@ -62,7 +62,7 @@ scanned = written + unchanged + skipped + unresolved + failed
 
 这些路径相对于进程工作目录。状态与留档写入采用同目录临时文件再改名，避免进程中断留下半份 JSON。TMDB 状态只在同步写入成功后更新；年份缓存只保存只读目录信息；Bangumi 游标只影响全量分页从哪里继续，不决定是否覆盖目标条目。
 
-review-queue 工作流另用 Actions artifact 携带待核对名单状态；它与上述 `.cache` 同步状态不是同一文件或同一用途。细节见 [Actions 操作](github-actions.md)。
+`Sync review queue` 工作流另用 Actions artifact 携带待核对名单状态；它与上述 `.cache` 同步状态不是同一文件或同一用途。细节见 [Actions 操作](github-actions.md)。
 
 ## 豆瓣 → Bangumi 进度
 

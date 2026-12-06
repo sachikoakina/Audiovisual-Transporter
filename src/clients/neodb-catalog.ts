@@ -243,15 +243,17 @@ function collectNeodbItemTitleKeys(item: NeodbItem): Set<string> {
 }
 
 /**
- * Whether a title is only a season marker (`Season1`, `第1季`, ...).
- * A season marker may still be searched, but it cannot prove a work identity by itself.
+ * Whether a title is only a season or special marker (`Season1`, `第1季`, `Specials`, ...).
+ * Such a marker is used for search only when the source has no authoritative title, and it can
+ * never prove a work identity by itself.
  *
  * Not exported on purpose: the only callers are two lines inside
  * `findDoubanLinkedTwinCandidates`, and the rule is only meaningful together with the search that
  * applies it. Widening it to the module's API would invite a second caller to reimplement the
  * season-marker idea somewhere it does not belong.
  *
- * 判断标题是否只是季标记（`Season1`、`第1季` 等）。季标记仍可参与搜索，但不能单独证明作品身份。
+ * 判断标题是否只是季/特别篇标记（`Season1`、`第1季`、`Specials` 等）。这类标记只有在源端没有
+ * 权威标题时才用于搜索，且不能单独证明作品身份。
  *
  * 刻意不导出：唯一的调用方是 `findDoubanLinkedTwinCandidates` 里的两行，而这条规则只有和真正应用
  * 它的搜索放在一起才有意义。把它放进模块 API，只会招来第二个调用方在并不合适的地方重造季标记判断。

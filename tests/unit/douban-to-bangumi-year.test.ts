@@ -1,11 +1,11 @@
 /**
- * Path ③'s year soft filter: only anime (2) and real-action (6), only when both sides have a year.
- * 链路③ 的年份软过滤：只对动画（2）与真人（6）启用，且只在双方都有年份时比较。
+ * Path ③'s year matching: exact year first, tolerance second, only for anime (2) and real-action (6).
+ * 链路③ 的年份匹配：先选同年，再使用容差；只对动画（2）与真人（6）启用。
  *
  * The rule exists because exact-title matching can collide with a remake. The important half is
  * what happens when the data is missing: a missing year must **pass**, never reject. These tests
- * pin that three-valued behaviour, the type gate, and the fact that "no source year" is exactly
- * the old first-exact-title path.
+ * pin that three-valued behaviour, the anime/real-action media-type gate, and the fact that
+ * "no source year" is exactly the old first-exact-title path.
  * 这条规则是为了处理「精确同名撞上翻拍」。更重要的是缺数据时怎么办：缺年份必须**放行**，绝不拒绝。
  * 下面这些用例钉住三态行为、类型门控，以及「没有源年份就完全等于旧的第一个精确同名」。
  */

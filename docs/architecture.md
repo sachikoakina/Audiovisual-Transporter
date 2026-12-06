@@ -5,7 +5,7 @@
 ## 运行结构
 
 ```text
-GitHub Actions: sync
+GitHub Actions: Scheduled sync
       │
       ├─ npm ci + verify:all
       ├─ src/index.ts
@@ -17,7 +17,7 @@ GitHub Actions: sync
       │    └─ ⑤ NeoDB → TMDB
       │
       ├─ PathReport → 控制台 / Markdown / JSON artifact
-      └─ review-queue（workflow_run）
+      └─ Sync review queue（workflow_run）
            └─ 日志 + report → review-state artifact
 ```
 
@@ -35,7 +35,7 @@ index
        └─ read-guards  found / absent / error 三态读取
 sync-report / sync-summary-markdown
   └─ PathReport
-review-queue
+Sync review queue
   └─ 工作流日志 + sync-report.json + 上一轮 state
 ```
 
@@ -84,4 +84,4 @@ scanned = written + unchanged + skipped + unresolved + failed
 
 六个 `.cache/*` 文件的**唯一出处**是 [`reference.md` 的状态文件与留档表](reference.md#状态文件与留档)，那里同时列出每个文件对应的环境变量、默认路径与用途。这里不重复表的内容，只记一条结构性事实：
 
-写入采用同目录临时文件再改名（`writeJsonAtomic`），避免进程中断留下半份 JSON。`review-queue` 的 `review-state` artifact 是另一套跨轮状态，不使用这些文件。
+写入采用同目录临时文件再改名（`writeJsonAtomic`），避免进程中断留下半份 JSON。`Sync review queue` 的 `review-state` artifact 是另一套跨轮状态，不使用这些文件。

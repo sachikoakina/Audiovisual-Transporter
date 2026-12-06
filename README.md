@@ -8,14 +8,14 @@
 
 ## 在 GitHub Actions 中运行
 
-`.github/workflows/scheduled-sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）运行，也可在 Actions 页面手动触发。运行顺序固定：`npm ci` → `npm run verify:all` → `npm run sync` → 发布作业摘要与 JSON 报告 → `review-queue` 读取日志与报告、更新待核对名单。
+`.github/workflows/scheduled-sync.yml` 每天**上海时间 23:30**（当日 15:30 UTC）运行，也可在 Actions 页面手动触发。运行顺序固定：`npm ci` → `npm run verify:all` → `npm run sync` → 发布作业摘要与 JSON 报告 → `Sync review queue` 读取日志与报告、更新待核对名单。
 
 ```mermaid
 sequenceDiagram
     participant T as 触发
-    participant S as sync job
+    participant S as Scheduled sync job
     participant A as Artifacts
-    participant Q as review-queue job
+    participant Q as Sync review queue job
     participant M as 待核对名单
     T->>S: 每日 23:30（上海）或手动触发
     S->>S: npm run verify:all → npm run sync
@@ -34,7 +34,7 @@ sequenceDiagram
 | `neodb_tmdb_full_sync`    | NeoDB → TMDB    | 取消条数/页数上限，并关闭本次增量跳过   |
 | `bangumi_neodb_full_sync` | Bangumi → NeoDB | 遍历 Bangumi 全部收藏页，并通过游标续跑 |
 
-两项默认关闭。Sync 作业使用 Node.js 24，权限只有 `contents: read`，并禁止两次同步重叠；review-queue 使用 Node.js 22 和 `actions: read`，不写仓库。⑤ 默认书架为 `wishlist,progress,complete,dropped`。
+两项默认关闭。`Scheduled sync` 使用 Node.js 24，权限只有 `contents: read`，并禁止两次同步重叠；`Sync review queue` 使用 Node.js 22 和 `actions: read`，不写仓库。⑤ 默认书架为 `wishlist,progress,complete,dropped`。
 
 ### 需要的 Secrets
 
@@ -52,10 +52,10 @@ sequenceDiagram
 
 - `sync-report-<run_id>-<UTC>`：运行报告，保留 7 天；
 - `review-state-<run_id>-<UTC>-stock`：跨轮待核对名单，保留 90 天；
-- 作业摘要写入 Actions Job Summary；控制台完整日志在 `Run the sync` 步骤；
+- 作业摘要写入 Actions Job Summary；控制台完整日志在运行 `npm run sync` 的步骤；
 - 摘要的“本轮运行”同时标注 UTC 与上海时间，机器字段和时间排序仍只用 UTC。
 
-失败时先看 `Run the sync` 日志，再对照 `sync-report.json` 的 `failedItems` / `unresolvedItems`，最后看 review-state 是否已进入待核对名单。可选的**定向复核**（对仍未解决条目做一轮只读复查，`shadow` / `enforce` 两种模式）见 [GitHub Actions 与运行配置](docs/github-actions.md)。
+失败时先看 `npm run sync` 步骤日志，再对照 `sync-report.json` 的 `failedItems` / `unresolvedItems`，最后看 review-state 是否已进入待核对名单。可选的**定向复核**（对仍未解决条目做一轮只读复查，`shadow` / `enforce` 两种模式）见 [GitHub Actions 与运行配置](docs/github-actions.md)。
 
 ## 五条链路
 
@@ -73,13 +73,13 @@ flowchart LR
     P5 --> T[("TMDB")]
 ```
 
-| #   | 链路               | 匹配方式（简）                                                     | 写入                             |
-| --- | ------------------ | ------------------------------------------------------------------ | -------------------------------- |
-| ①   | 豆瓣 RSS → Notion  | 按豆瓣条目链接查重                                                 | 新建页面，仅提交目标数据源已有列 |
-| ②   | 豆瓣 RSS → NeoDB   | 豆瓣条目 URL 解析 NeoDB 目录                                       | 书架状态、评分、短评             |
-| ③   | 豆瓣 RSS → Bangumi | NeoDB 的 Bangumi 外链优先；否则按分类精确标题，动画/真人年份软过滤 | 收藏状态、评分、短评             |
-| ④   | Bangumi → NeoDB    | Bangumi URL 直链 → 已含豆瓣外链直接使用；否则精确标题候选          | 状态、评分、短评；可选进度       |
-| ⑤   | NeoDB → TMDB       | TMDB 外链 → IMDb → 精确标题+必需年份 → TV 季父剧标题               | TMDB 评分、watchlist             |
+| #   | 链路               | 匹配方式（简）                                                                | 写入                             |
+| --- | ------------------ | ----------------------------------------------------------------------------- | -------------------------------- |
+| ①   | 豆瓣 RSS → Notion  | 按豆瓣条目链接查重                                                            | 新建页面，仅提交目标数据源已有列 |
+| ②   | 豆瓣 RSS → NeoDB   | 豆瓣条目 URL 解析 NeoDB 目录                                                  | 书架状态、评分、短评             |
+| ③   | 豆瓣 RSS → Bangumi | NeoDB 的 Bangumi 外链优先；否则按分类精确标题，年份完全相同优先，否则使用容差 | 收藏状态、评分、短评             |
+| ④   | Bangumi → NeoDB    | Bangumi URL 直链 → 已含豆瓣外链直接使用；否则精确标题候选                     | 状态、评分、短评；可选进度       |
+| ⑤   | NeoDB → TMDB       | TMDB 外链 → IMDb → 精确标题+必需年份 → TV 季父剧标题                          | TMDB 评分、watchlist             |
 
 豆瓣 RSS 只抓一次，①②③复用同一份归一化结果；④⑤分别读取自己的平台书架。
 
@@ -120,7 +120,7 @@ flowchart TD
     B -->|是| C["直接取 subject id"]
     B -->|否| D{"话剧？"}
     D -->|是| U["unresolved"]
-    D -->|否| E["标题搜索（限定类型）<br/>→ 精确同名 → 年份软过滤（动画/真人）"]
+    D -->|否| E["标题搜索（限定类型）<br/>→ 精确同名 → 年份相等优先 → 容差内最小差值"]
     E -->|未命中| U
     E -->|命中| F["读现有收藏：found / absent / error"]
     F --> G["写计划：既有评分/短评优先<br/>private 按配置写入"]
@@ -159,8 +159,8 @@ flowchart TD
     C -->|是| S2["skipped · 零请求"]
     C -->|否| D{"人工确认 TMDB 没有它？<br/>（tmdb-known-absent 名单）"}
     D -->|是| S3["skipped"]
-    D -->|否| E["三级匹配：外链 → IMDb → 标题 + 年份 → 季父剧标题"]
-    E -->|未命中| U["unresolved（9 种细分原因）"]
+    D -->|否| E["四级匹配：外链 → IMDb → 标题 + 年份 → 去季号标题"]
+    E -->|未命中| U["unresolved（8 种细分原因）"]
     E -->|命中| F["读 account_states：found / error"]
     F --> G["planTmdbWrites 逐字段 diff"]
     G -->|无差异| H["unchanged"]
@@ -301,7 +301,7 @@ npm run verify:all
 flowchart TD
     E["入口层<br/>index.ts + 2 个全量 cli"] --> P["编排层 paths/ ×5<br/>每链路返回 PathReport"]
     P --> C["客户端层 clients/ ×10<br/>HTTP · 鉴权 · 重试 · 节流"]
-    P --> R["规则层 rules/ ×14<br/>纯函数 · 零 I/O 零 env"]
+    P --> R["规则层 rules/ ×17<br/>纯函数 · 零 I/O 零 env"]
     C --> R
     P --> G["read-guards<br/>三态 → 值或异常"]
 ```

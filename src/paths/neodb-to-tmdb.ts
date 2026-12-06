@@ -1067,7 +1067,7 @@ async function resolveItemYear(
  * Years available here come only from what is already known — the shelf payload (normally nothing) or
  * the cache. Fetching the catalogue year for the ~2 000 linked items would roughly double this path's
  * NeoDB traffic to produce a diagnostic that never changes what is written, so it is deliberately not
- * done; the type gate above is the check that actually blocks a write.
+ * done; the link is still honoured, and only its read failure falls through to the lookup levels.
  *
  * 当人工维护的 TMDB 外链落在另一个年代的实体上时告警。
  *
@@ -1075,8 +1075,8 @@ async function resolveItemYear(
  * 比较的地方，所以一条明显不对的外链应该在日志里留下一行，而不是沉默。
  *
  * 这里能用的年份只来自已知信息 —— 书架载荷（通常为空）或缓存。为这约 2 000 条带外链的条目去取目录
- * 年份，会让本链路的 NeoDB 流量大致翻倍，换来的却是一个从不改变写入内容的诊断，因此刻意不做；真正
- * 能拦住写入的是上面那道类型闸门。
+ * 年份，会让本链路的 NeoDB 流量大致翻倍，换来的却是一个从不改变写入内容的诊断，因此刻意不做；
+ * 外链仍会被采信，只有读取外链失败才会回退到后续匹配层。
  */
 function warnOnLinkYearDrift(
   item: NeodbItem,

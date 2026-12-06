@@ -500,11 +500,12 @@ export function bangumiSubjectYear(subject: BangumiSubject): number | null {
 }
 
 /**
- * Only anime (2) and real-action (6) participate in the year soft filter. Books, music and games
- * are never filtered: their release years follow different conventions and a mismatch there is
- * more likely a data-shape problem than evidence of a different work.
- * 只有动画（2）与真人（6）参与年份软过滤。书籍、音乐、游戏不参与：它们的发行年口径不同，
- * 年份对不上更可能是数据形态问题，而不是「不是同一部作品」的证据。
+ * Only anime (2) and real-action (6) participate in year matching: exact year first, tolerance
+ * second. Books, music and games are never filtered: their release years follow different
+ * conventions and a mismatch there is more likely a data-shape problem than evidence of a
+ * different work.
+ * 只有动画（2）与真人（6）参与年份匹配：先选同年，再使用容差。书籍、音乐、游戏不参与：
+ * 它们的发行年口径不同，年份对不上更可能是数据形态问题，而不是「不是同一部作品」的证据。
  */
 export function isBangumiYearFilterType(type: BangumiSubjectType): boolean {
   return type === 2 || type === 6;

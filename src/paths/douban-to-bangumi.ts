@@ -94,9 +94,9 @@ const LABEL = 'Douban → Bangumi';
 const BANGUMI_YEAR_TOLERANCE = 1;
 
 /**
- * Run-local lookups for the year soft filter. `null` is cached too: a missing year costs one
+ * Run-local lookups for the year matching rule. `null` is cached too: a missing year costs one
  * request per run, not one per attempt, and a failed read is never retried as if it were a gap.
- * 年份软过滤的单轮查表。`null` 也会缓存：缺年份每轮只花一次请求，而不是每次尝试都重查；读取
+ * 年份匹配的单轮查表。`null` 也会缓存：缺年份每轮只花一次请求，而不是每次尝试都重查；读取
  * 失败也不会被当成「真的没有」反复重试。
  */
 type YearCache = {
@@ -567,10 +567,10 @@ async function resolveBangumiSubjectId(
   }
 
   const types = CATEGORY_TO_BANGUMI_TYPES[item.category];
-  // Only anime (2) / real-action (6) get the year soft filter. Book / music / game keep the old
-  // first-exact-title behaviour; Drama already returned above.
-  // 只有动画（2）/ 真人（6）启用年份软过滤。书籍 / 音乐 / 游戏保持原来的「第一个精确同名」；
-  // 话剧在上面已经返回。
+  // Only anime (2) / real-action (6) use the year matching rule: exact year first, then tolerance.
+  // Book / music / game keep the old first-exact-title behaviour; Drama already returned above.
+  // 只有动画（2）/ 真人（6）使用年份匹配规则：先选同年，再使用容差。书籍 / 音乐 / 游戏保持
+  // 原来的「第一个精确同名」；话剧在上面已经返回。
   const yearGateEnabled = types?.some((type) => isBangumiYearFilterType(type)) ?? false;
 
   // Resolved at most once per item, and only when there is an exact candidate to compare. A
