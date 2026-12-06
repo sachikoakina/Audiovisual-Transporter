@@ -16,7 +16,7 @@
  */
 import type { ItemStatus } from '../types';
 
-type DoubanClaimVia = 'link' | 'isbn' | 'title';
+export type DoubanClaimVia = 'link' | 'isbn' | 'title';
 
 export type DoubanTargetClaim = {
   subjectId: number;

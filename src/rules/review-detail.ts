@@ -38,13 +38,13 @@ export const DETAIL_LIMITS = {
   examples: 3,
 } as const;
 
-type DetailLimits = {
+export type DetailLimits = {
   inlineGroup: number;
   maxLines: number;
   examples: number;
 };
 
-type ReasonGroup = {
+export type ReasonGroup = {
   reason: string;
   items: ReviewDetail[];
 };

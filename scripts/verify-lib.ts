@@ -14,7 +14,7 @@
  * 就是 `process.exitCode`。
  */
 
-type Checker = {
+export type Checker = {
   /** Record one assertion. `detail` is printed only when it fails. / 记一条断言；`detail` 仅在失败时打印。 */
   check: (name: string, ok: boolean, detail?: string) => void;
   /** Print a section heading. / 打印小节标题。 */

@@ -18,7 +18,7 @@ import type { NeodbMergeProfile } from '../types';
  * 模块完全不依赖 `clients/`，同时让调用方（以及断言）直接传字面量对象，而不必构造完整的
  * API 类型。
  */
-type NeodbMarkLike = {
+export type NeodbMarkLike = {
   shelf_type: string;
   visibility?: number;
   comment_text?: string;
@@ -26,7 +26,7 @@ type NeodbMarkLike = {
 };
 
 /** The fields a source path wants to push. / 某条源链路希望推送的字段。 */
-type NeodbMarkSource = {
+export type NeodbMarkSource = {
   shelfType: string;
   ratingGrade: number;
   comment: string;

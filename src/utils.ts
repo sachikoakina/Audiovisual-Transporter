@@ -45,7 +45,7 @@ export function sleep(ms: number): Promise<void> {
 // 以纯 JSON 文件保存，便于人工查看与删除。
 // ───────────────────────────────────────────────────────────────────────────
 
-type StateEntry = {
+export type StateEntry = {
   /** Content fingerprint: changes whenever the mark changes. / 内容指纹：标记一变就变。 */
   fp: string;
   /** When this entry was last written, for pruning. / 该条目最近一次写入的时间，用于裁剪。 */
@@ -176,7 +176,7 @@ function pruneState(state: SyncState): SyncState {
  * 它是**游标**而不是缓存：它从不决定要不要写。旧值的最坏后果是多重走一页，因为写入本身已经幂等
  * （`mergeNeodbMark`）。
  */
-type BangumiNeodbFullSyncCursor = {
+export type BangumiNeodbFullSyncCursor = {
   version: 1;
   updatedAt: string;
   /** Pass key → collections of that pass already processed. / 趟 键 → 该趟已处理的收藏数。 */
@@ -415,7 +415,7 @@ export function fingerprintMark(mark: NeodbShelfMark): string {
 }
 
 /** Fields every entry carries. Path-specific fields are added on top. / 每条记录都有的字段，各链路再在其上追加自己的字段。 */
-type ReviewLogEntry = Record<string, unknown> & {
+export type ReviewLogEntry = Record<string, unknown> & {
   /** Which path wrote it, e.g. `bangumi→neodb` / `neodb→tmdb`. / 由哪条链路写入，如 `bangumi→neodb` / `neodb→tmdb`。 */
   source: string;
   /** Why it could not be processed, e.g. `neodb-unresolved`. / 未能处理的原因，如 `neodb-unresolved`。 */

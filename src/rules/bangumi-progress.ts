@@ -15,7 +15,7 @@ import type {
   BangumiSubject,
 } from '../clients/bangumi';
 
-type EpisodeProgressPlan = {
+export type EpisodeProgressPlan = {
   target: number[];
   missing: number[];
   existing: Map<number, BangumiEpisodeState>;
@@ -63,7 +63,7 @@ export function planEpisodeProgress(
   };
 }
 
-type BookProgressPlan = {
+export type BookProgressPlan = {
   epStatus?: number;
   volStatus?: number;
   skip: boolean;

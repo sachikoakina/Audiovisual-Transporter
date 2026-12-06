@@ -27,7 +27,7 @@ const REVIEW_CATEGORIES = [
   'other',
 ] as const;
 
-type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
+export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
 
 /** Display order for the user's state; `unknown` is the fallback. / 用户状态的展示顺序；`unknown` 是兜底。 */
 const REVIEW_SHELVES = [
@@ -39,7 +39,7 @@ const REVIEW_SHELVES = [
   'unknown',
 ] as const;
 
-type ReviewShelf = (typeof REVIEW_SHELVES)[number];
+export type ReviewShelf = (typeof REVIEW_SHELVES)[number];
 
 /**
  * Bangumi subject types, as numbers: 1 book, 2 anime, 3 music, 4 game, 6 real-action.

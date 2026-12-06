@@ -12,7 +12,7 @@
 import type { BangumiSubject } from '../clients/bangumi';
 import { extractIsbns } from './isbn';
 
-type BookMatchResult =
+export type BookMatchResult =
   | { status: 'matched'; subject: BangumiSubject }
   | {
       status: 'ambiguous';

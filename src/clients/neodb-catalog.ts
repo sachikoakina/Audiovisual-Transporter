@@ -15,7 +15,7 @@ import { normalizeTitleKey } from '../rules/tmdb-matching';
 import type { BangumiSubjectType, NeodbItem } from '../types';
 
 /** NeoDB `/api/catalog/search` category filter. / NeoDB `/api/catalog/search` 的 category 过滤值。 */
-type NeodbSearchCategory =
+export type NeodbSearchCategory =
   'book' | 'movie' | 'tv' | 'movie,tv' | 'music' | 'game' | 'podcast' | 'performance';
 
 /**
@@ -39,7 +39,7 @@ function retryAfterMs(error: unknown): number | undefined {
   return Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : undefined;
 }
 
-type NeodbFetchFailure = 'not-found' | 'temporary';
+export type NeodbFetchFailure = 'not-found' | 'temporary';
 
 type FetchFailureRef = { kind?: NeodbFetchFailure };
 
@@ -738,7 +738,7 @@ export async function findDoubanLinkedTwinByTitle(
     .item;
 }
 
-type ResolveBangumiNeodbOptions = {
+export type ResolveBangumiNeodbOptions = {
   /** Candidate titles from Bangumi (`name_cn` / `name`). / Bangumi 给出的候选标题（`name_cn` / `name`）。 */
   titles?: Array<string | null | undefined>;
   subjectType?: BangumiSubjectType;
@@ -750,7 +750,7 @@ type ResolveBangumiNeodbOptions = {
 
 export type NeodbResolutionVia = 'direct' | 'title-twin' | 'none';
 
-type NeodbResolution = {
+export type NeodbResolution = {
   item: NeodbItem | null;
   via: NeodbResolutionVia;
   failure?: NeodbFetchFailure;

@@ -16,7 +16,7 @@
  */
 export type MarkTimePolicy = 'status' | 'initial-source' | 'always-source';
 
-type MarkTimePlan = {
+export type MarkTimePlan = {
   markTime?: string;
   reason:
     | 'new'
@@ -27,7 +27,7 @@ type MarkTimePlan = {
     | 'missing';
 };
 
-type MarkTimeInput = {
+export type MarkTimeInput = {
   policy: MarkTimePolicy;
   isNew: boolean;
   statusChanged: boolean;
