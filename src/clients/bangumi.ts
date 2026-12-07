@@ -12,6 +12,7 @@ import got, { HTTPError } from 'got';
 import { consola } from 'consola';
 import type { BangumiCollectionType, BangumiSubjectType, ReadResult } from '../types';
 import { classifyReadFailure } from '../rules/read-result';
+import { normalizeTitleKey } from '../rules/tmdb-matching';
 import { sleep } from '../utils';
 
 dotenv.config();
@@ -462,14 +463,14 @@ export function exactBangumiCandidates(
   subjects: BangumiSubject[],
   title: string,
 ): BangumiSubject[] {
-  const normalized = title.trim().toLowerCase();
+  const normalized = normalizeTitleKey(title);
   if (!normalized) {
     return [];
   }
   return subjects.filter(
     (s) =>
-      s.name?.trim().toLowerCase() === normalized ||
-      s.name_cn?.trim().toLowerCase() === normalized,
+      (s.name != null && normalizeTitleKey(s.name) === normalized) ||
+      (s.name_cn != null && normalizeTitleKey(s.name_cn) === normalized),
   );
 }
 

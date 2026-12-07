@@ -13,12 +13,12 @@ import type { TmdbSearchResult } from '../types';
 /**
  * Canonical comparison key for a title.
  * Case-folded and whitespace-stripped, so `"The  Matrix"` and `"the matrix"` collide.
- * Shared with the NeoDB catalog search (`clients/neodb-catalog.ts`) so both matchers compare
- * titles by the exact same rule.
+ * Shared with the NeoDB catalog search (`clients/neodb-catalog.ts`) and Bangumi's exact-title
+ * filter (`clients/bangumi.ts`) so all three matchers compare titles by the same rule.
  *
  * 标题的规范化比较键。大小写折叠并去掉全部空白，因此 `"The  Matrix"` 与 `"the matrix"` 视为
- * 同一键。与 NeoDB 目录搜索（`clients/neodb-catalog.ts`）共用，使两个匹配器用完全相同的规则
- * 比较标题。
+ * 同一键。与 NeoDB 目录搜索（`clients/neodb-catalog.ts`）和 Bangumi 精确标题过滤
+ * （`clients/bangumi.ts`）共用，使三个匹配器使用完全相同的规则比较标题。
  */
 export function normalizeTitleKey(title: string): string {
   return title.trim().toLowerCase().replace(/\s+/g, '');
@@ -55,6 +55,10 @@ export function tmdbResultYear(result: TmdbSearchResult): number | undefined {
 /**
  * Exact normalized title match only — never settle for the closest hit.
  *
+ * If more than one result has the same normalized title and an acceptable year, the result is
+ * ambiguous and `null` is returned. Picking the first would silently choose one of two equally
+ * plausible TMDB entries.
+ *
  * `expectedYear` is **required** and the candidate must carry a date inside `tolerance`
  * (default ±1, because release years routinely differ by one between regions and databases).
  *
@@ -65,6 +69,9 @@ export function tmdbResultYear(result: TmdbSearchResult): number | undefined {
  * a caller that has no year must not reach this function at all (see `resolveTmdbTarget`).
  *
  * 只接受规范化后完全相同的标题 —— 绝不退而取「最接近」的结果。
+ *
+ * 如果有多个结果的规范化标题相同且年份可接受，则视为歧义并返回 `null`；取第一个等于在两个同样
+ * 合理的 TMDB 条目里静默选一个。
  *
  * `expectedYear` **必填**，且候选必须带日期并落在 `tolerance` 之内（默认 ±1，因为不同地区与数据库
  * 记录的上映年份经常相差一年）。
@@ -85,18 +92,18 @@ export function pickExactTmdbMatch(
     return null;
   }
 
-  return (
-    results.find((result) => {
-      const titles = titleCandidates(result).map(normalizeTitleKey);
-      if (!titles.includes(wanted)) {
-        return false;
-      }
-      const year = tmdbResultYear(result);
-      // No date on the candidate is a rejection, not a pass: a result that cannot be dated cannot
-      // be shown to be the same work, and an undated entry is exactly what one wrong write landed on.
-      // 候选没有日期是拒绝而不是放行：无法定年的结果就无法证明是同一部作品，而有一次错写正是落在
-      // 一条没有日期的条目上。
-      return year != null && Math.abs(year - expectedYear) <= tolerance;
-    }) ?? null
-  );
+  const matches = results.filter((result) => {
+    const titles = titleCandidates(result).map(normalizeTitleKey);
+    if (!titles.includes(wanted)) {
+      return false;
+    }
+    const year = tmdbResultYear(result);
+    // No date on the candidate is a rejection, not a pass: a result that cannot be dated cannot
+    // be shown to be the same work, and an undated entry is exactly what one wrong write landed on.
+    // 候选没有日期是拒绝而不是放行：无法定年的结果就无法证明是同一部作品，而有一次错写正是落在
+    // 一条没有日期的条目上。
+    return year != null && Math.abs(year - expectedYear) <= tolerance;
+  });
+
+  return matches.length === 1 ? matches[0]! : null;
 }

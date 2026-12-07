@@ -65,6 +65,12 @@ describe('exactBangumiCandidates', () => {
     expect(exactBangumiCandidates([candidate], ' dune ')).toEqual([candidate]);
     expect(exactBangumiCandidates([candidate], '   ')).toEqual([]);
   });
+
+  it('ignores internal whitespace like the NeoDB and TMDB matchers', () => {
+    const candidate = subject({ id: 1, name: 'The  Matrix', name_cn: '黑客帝国' });
+
+    expect(exactBangumiCandidates([candidate], 'The Matrix')).toEqual([candidate]);
+  });
 });
 
 describe('pickExactBangumiMatchByYear', () => {

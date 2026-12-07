@@ -76,16 +76,16 @@ NeoDB、Bangumi、TMDB 的请求间隔由对应客户端实现，部分间隔可
 
 代码会区分以下情况，避免将目录缺项和读取故障混为一类：
 
-| 原因                         | 含义                                       |
-| ---------------------------- | ------------------------------------------ |
-| `no-tmdb-match`              | 可用的匹配方式均未找到目标                 |
-| `no-neodb-year`              | NeoDB 条目没有可用于标题匹配的年份         |
-| `no-neodb-year-fetch-failed` | 读取 NeoDB 条目年份失败                    |
-| `tmdb-link-fetch-failed`     | 外链指向的 TMDB 条目无法读取               |
-| `imdb-no-match`              | IMDb 查找没有得到相同媒体类型的结果        |
-| `tmdb-search-empty`          | 标题搜索没有返回候选                       |
-| `tmdb-ambiguous`             | 有候选，但没有通过精确标题与年份条件的结果 |
-| `tmdb-season-parent-missing` | 季条目无法提取父剧标题用于回退搜索         |
+| 原因                         | 含义                                                             |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `no-tmdb-match`              | 可用的匹配方式均未找到目标                                       |
+| `no-neodb-year`              | NeoDB 条目没有可用于标题匹配的年份                               |
+| `no-neodb-year-fetch-failed` | 读取 NeoDB 条目年份失败                                          |
+| `tmdb-link-fetch-failed`     | 外链指向的 TMDB 条目无法读取                                     |
+| `imdb-no-match`              | IMDb 查找没有得到相同媒体类型的结果                              |
+| `tmdb-search-empty`          | 标题搜索没有返回候选                                             |
+| `tmdb-ambiguous`             | 有候选，但没有唯一通过精确标题与年份条件的结果（含多个同等候选） |
+| `tmdb-season-parent-missing` | 季条目无法提取父剧标题用于回退搜索                               |
 
 按具体路径和错误位置，失败明细还会包含 `tmdb-item-threw`、`tmdb-write-failed` 等条目级原因。代码中的 reason slug 与日志解析契约需保持一致。
 
