@@ -8,7 +8,6 @@
  * 的策略（那通常是永久性 WAF 拦截，猛重试只会浪费时间）。
  */
 import Parser from 'rss-parser';
-import dotenv from 'dotenv';
 import got, { HTTPError } from 'got';
 import { JSDOM } from 'jsdom';
 import { consola } from 'consola';
@@ -19,7 +18,9 @@ import {
   DOUBAN_ITEM_RULES,
   SEE_STATUS_MAP,
 } from '../rules/douban';
+import { doubanConfig } from '../sync-config';
 import { ItemCategory, ItemStatus, type RSSFeedItem, type FeedItem } from '../types';
+import { DOUBAN_USER_AGENT } from './douban-user-agent';
 
 /** Category + subject id + status decoded from one feed entry's title and link. / 从单条 feed 的标题与链接解出的分类、条目 id 与状态。 */
 type ItemInfo = {
@@ -27,10 +28,6 @@ type ItemInfo = {
   id: string;
   status: ItemStatus;
 };
-
-dotenv.config();
-
-import { DOUBAN_USER_AGENT } from './douban-user-agent';
 
 /**
  * Fetch the user's Douban interests feed as raw feed items.
@@ -40,7 +37,7 @@ import { DOUBAN_USER_AGENT } from './douban-user-agent';
  *   `DOUBAN_USER_ID` 未设置，或 feed 无法抓取/解析时抛出。
  */
 export async function fetchRSSFeeds(): Promise<RSSFeedItem[]> {
-  const DOUBAN_USER_ID = process.env.DOUBAN_USER_ID;
+  const DOUBAN_USER_ID = doubanConfig.userId;
   if (!DOUBAN_USER_ID) {
     throw new Error('DOUBAN_USER_ID is not set');
   }

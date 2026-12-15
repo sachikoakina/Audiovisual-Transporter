@@ -3,12 +3,13 @@
  * 淘汰规则：只有本轮真的检查过的条目，才可能被移除。
  *
  * The old rule read "absent from the log" as "fixed". That was true only while every run walked
- * everything; once a run is capped at 200 items, absence mostly means "never reached". These
- * claims pin the replacement: the coverage set comes from `PathReport.scannedIds`, an uncovered
- * entry is frozen (and its miss streak reset), and a run without a report sweeps nothing.
- * 旧规则把「日志里没有」读成「修好了」。这只在每轮都走完全部条目时成立；一旦单轮被 200 条
- * 截断，缺席多半只是「没走到」。这里钉住替代方案：覆盖集合来自 `PathReport.scannedIds`，
- * 未覆盖的条目被冻结（缺席计数清零），而没有报表的一轮一条都不淘汰。
+ * everything; once a run is capped (default `SYNC_MAX_ITEMS=50` per shelf×category), absence
+ * mostly means "never reached". These claims pin the replacement: the coverage set comes from
+ * `PathReport.scannedIds`, an uncovered entry is frozen (and its miss streak reset), and a run
+ * without a report sweeps nothing.
+ * 旧规则把「日志里没有」读成「修好了」。这只在每轮都走完全部条目时成立；一旦单轮被配额截断
+ * （默认每个书架×分类 50 条），缺席多半只是「没走到」。这里钉住替代方案：覆盖集合来自
+ * `PathReport.scannedIds`，未覆盖的条目被冻结（缺席计数清零），而没有报表的一轮一条都不淘汰。
  *
  * ⑤'s fixtures are keyed by its absolutized NeoDB URL — the identity the path records into
  * `scannedIds`. That pairing is the regression pin: when ⑤'s coverage was title-based while its
@@ -229,7 +230,6 @@ describe('merge — observed entries', () => {
 describe('merge — verification deferral', () => {
   it('keeps a two-miss entry when removal is deferred', () => {
     const previous = entry({ missedRuns: 1 });
-    // @ts-expect-error the JS module's inferred signature predates the options bag.
     const result = merge([previous], [], RUN_AT, coverage([TMDB_URL]), {
       deferRemoval: true,
     });

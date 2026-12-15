@@ -74,6 +74,10 @@ export type ReviewItem = {
   lastSeenAt?: string;
   missedRuns?: number;
   seenCount?: number;
+  /** Last time the read-only verifier checked this entry (enforce mode). / 只读复核器最近一次检查的时间（仅 enforce 写回）。 */
+  lastVerifiedAt?: string;
+  /** Last verifier outcome recorded for this entry. / 最近一次复核结果标记。 */
+  verification?: string;
   /** Set only on removed entries; absent falls back to `two-covered-misses`. / 仅移出项使用。 */
   removedReason?: RemovalReason;
 };
@@ -145,6 +149,7 @@ export function merge(
   observed: ReadonlyArray<ReviewItem>,
   runStartedAt: string,
   coverage?: Map<string, Coverage> | null,
+  options?: { deferRemoval?: boolean },
 ): MergeResult;
 
 export function runReportLines(

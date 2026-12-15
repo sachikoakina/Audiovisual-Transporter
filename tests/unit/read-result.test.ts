@@ -2,13 +2,13 @@
  * The read tri-state, at the seam where it becomes control flow.
  * 读取三态 —— 在它变成控制流的那条缝上。
  *
- * These are the two functions every path now goes through, and neither is covered by
- * `verify-*`: those scripts assert pure rules, while this is the decision that a failed read
- * means "skip one item" or "stop the path". A regression here is silent by construction — the
- * wrong branch still writes something plausible.
- * 这是每条链路现在都要经过的两个函数，而 `verify-*` 都没覆盖：那些脚本断言的是纯规则，而这里
- * 决定的是「一次读取失败意味着跳过一条，还是让整条链路停下」。这里一旦回归，失败是无声的 ——
- * 走错分支之后写下去的东西看上去依然合理。
+ * These are the two functions every path now goes through. `scripts/verify-rules.ts` also asserts
+ * them as part of the offline gate; this file keeps the vitest-level contract for the seam where
+ * a failed read means "skip one item" or "stop the path" — a regression here is silent by
+ * construction, because the wrong branch still writes something plausible.
+ * 这是每条链路现在都要经过的两个函数。`scripts/verify-rules.ts` 也会在离线门禁中断言它们；
+ * 本文件保留 vitest 层的契约，覆盖「一次读取失败意味着跳过一条，还是让整条链路停下」这条缝
+ * —— 这里一旦回归，失败是无声的：走错分支之后写下去的东西看上去依然合理。
  */
 import { describe, expect, it } from 'vitest';
 import { classifyReadFailure } from '../../src/rules/read-result';

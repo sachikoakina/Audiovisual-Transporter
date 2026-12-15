@@ -35,10 +35,10 @@ export default tseslint.config(
     },
   },
   {
-    // The `.mjs` helper has no bundler and no `@types/node` — these globals are the whole of its
-    // runtime contract, so declaring them here is what `lint:fix` would otherwise be guessing at.
-    // `.mjs` 助手既没有打包器也没有 `@types/node`，这几个全局就是它全部的运行时契约 ——
-    // 在这里声明，才不会让 `lint:fix` 去猜。
+    // The `.mjs` helper runs on bare `node` without a build step; only the globals it actually
+    // uses are declared here (`process` and `console`), so `lint:fix` has no reason to guess.
+    // `.mjs` 助手直接在裸 `node` 上运行、没有构建步骤；这里只声明它实际使用的全局
+    // （`process` 与 `console`），避免 `lint:fix` 去猜。
     files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
     languageOptions: {
       ecmaVersion: 2023,
@@ -46,9 +46,6 @@ export default tseslint.config(
       globals: {
         process: 'readonly',
         console: 'readonly',
-        Buffer: 'readonly',
-        setTimeout: 'readonly',
-        clearTimeout: 'readonly',
       },
     },
   },

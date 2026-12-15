@@ -26,7 +26,7 @@
 
 - 距最后一次提交不足 45 天：跳过，不产生提交；
 - 超过 45 天：创建一个空提交并推送到 `main`；
-- 手动触发时可传 `force=true`，立即验证提交与推送是否正常。
+- 手动触发时可在默认分支传 `force=true`，立即验证提交与推送是否正常；在非默认分支触发会被 job 的 `if` 跳过。
 
 它只用于避免公开仓库因 60 天无活动而自动禁用 `Scheduled sync` 等定时工作流。`Scheduled sync` 本身不负责保活，仍保持 `contents: read`；`Repository keepalive` 单独使用 `contents: write`，并设置独立的 `concurrency: keepalive`，因此不会与同步任务争用锁或修改同步逻辑。
 
@@ -92,7 +92,7 @@ sync-report-<run_id>-<YYYYMMDDTHHmmssZ>   保留 7 天
 
 摘要中的“本轮运行”同时显示 UTC 与上海时间；机器字段、artifact 名和排序只用 UTC。
 
-计数表下方若存在成功写入，按实际写入链路动态生成「写入条目」子节；每条为 `名称 — 源端链接 —— 目标端链接`（例如 `名称 — 豆瓣链接 —— Bangumi 链接`），没有写入时不生成空区块。每条写入链路使用原生 `<details>` 包裹，链路名（如 `豆瓣 → NeoDB（N）`）放在 `<summary>` 中作为折叠触发器；默认不带 `open`，因此每次渲染都折叠并隐藏条目。展开后内部按分类分组：`#### 电影（N）`、`#### 电视剧（N）`、`#### 书籍（N）` 等，没有的分类不生成空标题。写入条目之后、逐链路明细之前固定出现二级标题 `## 链路明细`，再按链路列出 `### 来源 → 目标`。明细采用“链路 → 分类 → 结局 → 书架”：分类使用默认折叠的 `<details>`，内部按 `unresolved / failed / skipped` 分 `####` 标题，书架再使用 `<details>` 或单书架粗体行。未分类只用 `**未分类（N）**`，不生成分类 `<details>`；单书架使用 `&nbsp;&nbsp;&nbsp;&nbsp;└ ` 前缀的粗体行。明细条目统一为 `源平台 · 标题 — 源端链接`，`failed / skipped` 在其后追加原因；例如 `豆瓣 → Bangumi` 给豆瓣链接，`NeoDB → TMDB` 给 NeoDB 链接。
+计数表下方若存在成功写入，按实际写入链路动态生成「写入条目」子节；每条为 `名称 — 源端链接 —— 目标端链接`（例如 `名称 — 豆瓣链接 —— Bangumi 链接`），没有写入时不生成空区块。每条写入链路使用原生 `<details>` 包裹，链路名（如 `豆瓣 → NeoDB（N）`）放在 `<summary>` 中作为折叠触发器；默认不带 `open`，因此每次渲染都折叠并隐藏条目。展开后内部按分类分组：`#### 电影（N）`、`#### 电视剧（N）`、`#### 书籍（N）` 等，没有的分类不生成空标题。若存在未匹配/失败/跳过明细，则在写入条目之后、逐链路明细之前出现二级标题 `## 链路明细`（没有明细时不输出该标题），再按链路列出 `### 来源 → 目标`。明细采用“链路 → 分类 → 结局 → 书架”：分类使用默认折叠的 `<details>`，内部按 `unresolved / failed / skipped` 分 `####` 标题，书架再使用 `<details>` 或单书架粗体行。未分类只用 `**未分类（N）**`，不生成分类 `<details>`；单书架使用 `&nbsp;&nbsp;&nbsp;&nbsp;└ ` 前缀的粗体行。明细条目统一为 `源平台 · 标题 — 源端链接`，`failed / skipped` 在其后追加原因；例如 `豆瓣 → Bangumi` 给豆瓣链接，`NeoDB → TMDB` 给 NeoDB 链接。
 
 ## 待核对名单的移出规则
 
@@ -201,31 +201,32 @@ removed 很大，missedRuns 普遍为 2
   → 写回结果
 ```
 
-| 模式      | 行为                                       |
-| --------- | ------------------------------------------ |
-| `off`     | 不执行，保持现有两轮规则                   |
-| `shadow`  | 查询并记录统计，不修改名单                 |
-| `enforce` | resolved 移出；其余保留并重置 `missedRuns` |
+| 模式      | 行为                                                                                  |
+| --------- | ------------------------------------------------------------------------------------- |
+| `off`     | 不执行，保持现有两轮规则                                                              |
+| `shadow`  | 查询并记录统计，不修改名单（不写 `lastVerifiedAt`/`missedRuns`，每轮都会重新查询）    |
+| `enforce` | `resolved` 移出；其余保留并写回 `lastVerifiedAt`/`missedRuns`，按重试间隔跳过未到期项 |
 
-复核条件：
+复核条件（`shadow` 与 `enforce` 共同适用）：
 
 - `kind = unresolved`；
 - 本轮 `scannedIds` 覆盖；
 - 日志未再次出现；
-- 未达到 `REVIEW_VERIFY_RETRY_DAYS` 的条目不重复查询；
 - 无 `sync-report`、`degraded`、sync 未成功时不执行。
 
-结果：
+`enforce` 额外遵守 `REVIEW_VERIFY_RETRY_DAYS`（未到期的条目不重复查询）并启用 `deferRemoval`；`shadow` 不写回 `lastVerifiedAt`，因此不受该重试间隔限制。
 
-| 结果               | 动作                 |
-| ------------------ | -------------------- |
-| `resolved`         | 移出                 |
-| `still-unresolved` | `missedRuns=0`，保留 |
-| `ambiguous`        | 保留，标记歧义       |
-| `error`            | 保留，下一轮重试     |
+结果（`enforce` 写回；`shadow` 仅记录统计）：
 
-复核只读，不写 NeoDB/Bangumi/TMDB/Notion；失败不阻断 state 上传。  
-`Sync review queue` 需要 `npm ci` 和只读凭据；配置见 [配置说明](configuration.md)。
+| 结果               | 动作                                      |
+| ------------------ | ----------------------------------------- |
+| `resolved`         | 移出                                      |
+| `still-unresolved` | `missedRuns=0`，保留，写 `lastVerifiedAt` |
+| `ambiguous`        | 保留，标记歧义                            |
+| `error`            | 保留，下一轮重试                          |
+
+复核是轻量只读检查：③ 只重跑精确标题搜索，⑤ 只重跑精确标题 + 年份级，不复现外链/IMDb/ext-map/ISBN/季父剧等全部匹配层级；`resolved` 仅作线索，以同步链路为准。复核只读，不写 NeoDB/Bangumi/TMDB/Notion；失败不阻断 state 上传。  
+`Sync review queue` 默认（`REVIEW_VERIFY_MODE=off`）不需要 `npm ci`；仅启用 `shadow|enforce` 时安装开发依赖，并只需只读凭据（`NEODB_API_TOKEN`、`BANGUMI_ACCESS_TOKEN`、`TMDB_API_KEY`）。配置见 [配置说明](configuration.md)。
 
 ## 缓存与游标
 

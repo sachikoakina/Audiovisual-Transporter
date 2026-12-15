@@ -1,13 +1,13 @@
 # Collect what the sync could not process, and keep one de-duplicated list across runs.
 # 收集同步无法处理的条目，并跨轮维护一份去重名单。
 #
-# Why a separate workflow instead of a step in `scheduled-sync.yml`: the constraint is "do not change
-# the existing sync logic". This file adds a reader, not a writer — `src/` and `scheduled-sync.yml`
-# stay byte-identical, so a bug here can never change what gets written to NeoDB / Bangumi /
-# TMDB. The cost is that it can only see what the sync already printed.
-# 为什么单独一个工作流而不是塞进 `scheduled-sync.yml`：约束是「不改动现有同步逻辑」。这个文件只增加
-# 一个读取方，不增加写入方 —— `src/` 与 `scheduled-sync.yml` 保持逐字节不变，因此这里出 bug 也不可能
-# 改变写入 NeoDB / Bangumi / TMDB 的内容。代价是它只能看到同步已经打印出来的东西。
+# Why a separate workflow instead of a step in `scheduled-sync.yml`: this file only reads the
+# sync's outputs (logs, report artifact, review state) and never writes to NeoDB / Bangumi / TMDB.
+# Keeping it separate means a bug here cannot change what the sync writes; the cost is that it
+# only sees what the sync already printed.
+# 为什么单独一个工作流而不是塞进 `scheduled-sync.yml`：本文件只读取同步产物（日志、报告 artifact、
+# 待核对状态），从不写 NeoDB / Bangumi / TMDB。单独拆出意味着这里的 bug 不会改变同步写入的内容；
+# 代价是它只能看到同步已经打印出来的东西。
 #
 # `workflow_run` only fires for workflow files that exist on the default branch, so this
 # must be merged to `main` before it takes effect.
@@ -65,10 +65,10 @@ jobs:
       # Artifacts are immutable and names are unique per run, so the snapshot cannot be
       # appended to; each run re-uploads a complete one under the same name and picks the
       # newest un-expired copy at the start. Ninety-day retention means the chain survives
-      # as long as the schedule keeps running (Mon/Wed/Fri at worst a 3-day gap).
+      # as long as the daily schedule keeps running (at worst about a 1-day gap).
       # artifact 不可变、同名每轮唯一，所以快照无法追加；每轮以同名重新上传一份完整快照，
-      # 并在开头挑最新的未过期副本。90 天保留意味着只要定时任务还在跑（周一三五，最长间隔
-      # 3 天），这条链就不会断。
+      # 并在开头挑最新的未过期副本。90 天保留意味着只要每日定时任务还在跑（最长间隔约 1 天），
+      # 这条链就不会断。
       - name: Restore the previous snapshot
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,8 +171,14 @@ jobs:
           NEODB_API_TOKEN: ${{ secrets.NEODB_API_TOKEN }}
           BANGUMI_ACCESS_TOKEN: ${{ secrets.BANGUMI_ACCESS_TOKEN }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          TMDB_SESSION_ID: ${{ secrets.TMDB_SESSION_ID }}
-          TMDB_ACCESS_TOKEN: ${{ secrets.TMDB_ACCESS_TOKEN }}
+          # Review verification is read-only: it never needs TMDB session/access tokens (those are
+          # only read by the write-capable sync client). Forward base URLs/language so self-hosted
+          # NeoDB or a TMDB proxy is queried at the same address as the sync.
+          # 复核只读：不需要 TMDB session/access token（它们只被可写的同步客户端读取）。转发
+          # base URL 与语言，使自建 NeoDB 或 TMDB 代理在复核时与同步访问同一地址。
+          NEODB_BASE_URL: ${{ vars.NEODB_BASE_URL || '' }}
+          TMDB_BASE_URL: ${{ vars.TMDB_BASE_URL || '' }}
+          TMDB_LANGUAGE: ${{ vars.TMDB_LANGUAGE || 'zh-CN' }}
         run: node scripts/review-queue.mjs
 
       # ── 4. Publish ──────────────────────────────────────────────────────

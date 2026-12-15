@@ -3,10 +3,12 @@
  * 链路③ —— 豆瓣 RSS → Bangumi。
  *
  * Subject resolution order (see `resolveBangumiSubjectId`): a Bangumi link already present on the
- * NeoDB item → exact-title search → the feed title → one more search. Collection updates compare
- * the three relevant fields first, so an unchanged item costs no write.
- * 条目解析顺序（见 `resolveBangumiSubjectId`）：NeoDB 条目上已有的 Bangumi 外链 → 精确标题搜索
- * → feed 标题 → 再搜一次。更新收藏前会先比较三个相关字段，因此未变化的条目不会产生写入。
+ * NeoDB item → optional BangumiExtLinker mapping (movie category only) → book ISBN adjudication /
+ * exact-title search → the feed title → one more search. Collection updates compare the three
+ * relevant fields first, so an unchanged item costs no write.
+ * 条目解析顺序（见 `resolveBangumiSubjectId`）：NeoDB 条目上已有的 Bangumi 外链 → 可选的
+ * BangumiExtLinker 映射（仅电影分类）→ 书籍 ISBN 裁决 / 精确标题搜索 → feed 标题 → 再搜一次。
+ * 更新收藏前会先比较三个相关字段，因此未变化的条目不会产生写入。
  *
  * One field is NOT a plain overwrite: a rating that already exists on Bangumi is preserved. Douban
  * only fills an empty (`0`) rating, and "Douban has no rating" (which converts to `0`) can no
@@ -24,7 +26,6 @@
  * 已启用但无法运行的链路会上报 `aborted`，而不是静默返回，因此缺少令牌（或用户名无法解析）
  * 不会被误读成「跑过且无事」。
  */
-import dotenv from 'dotenv';
 import { consola } from 'consola';
 import type { FeedItem, ItemSyncOutcome, NeodbItem, PathReport } from '../types';
 import { ItemCategory, newPathReport } from '../types';
@@ -40,7 +41,6 @@ import {
   getNeodbItemDetail,
 } from '../clients/neodb-catalog';
 import {
-  bangumiSubjectYear,
   bangumiToken,
   bangumiThrottle,
   exactBangumiCandidates,
@@ -77,7 +77,9 @@ import {
   normalizeReviewShelf,
   reviewMetaSuffix,
 } from '../rules/review-vocab';
+import { bangumiSubjectYear } from '../rules/bangumi-year';
 import { extractNeodbYear } from '../rules/tmdb-mapping';
+import { normalizeTitleKey } from '../rules/tmdb-matching';
 import {
   filterDoubanFeedsByCategory,
   syncConfig,
@@ -87,16 +89,7 @@ import { printPathSummary } from '../sync-report';
 import { itemLabel, upsertReviewEntry } from '../utils';
 import { PathAbortedError, failureReason, readOptionalOrThrow } from '../read-guards';
 
-dotenv.config();
-
 const LABEL = 'Douban → Bangumi';
-
-/**
- * Years the two sides may differ by before a candidate is rejected. One year absorbs the usual
- * region/database drift; anything wider is a different work far more often than a data quirk.
- * 两侧年份允许多大差值。1 年用于吸收常见的地区/数据库差异；再大就更可能是不同作品。
- */
-const BANGUMI_YEAR_TOLERANCE = 1;
 
 /**
  * Run-local lookups for the year matching rule. `null` is cached too: a missing year costs one
@@ -417,7 +410,7 @@ async function syncFeedItemToBangumi(
       'Bangumi subject',
     );
     const bookPlan = subject
-      ? planBookProgress(existing ?? ({} as never), subject)
+      ? planBookProgress(existing, subject)
       : { skip: true as const, reason: 'both-unknown' as const };
     if (bookPlan.skip) {
       consola.info(
@@ -617,12 +610,12 @@ async function resolveBangumiSubjectId(
     return pickExactBangumiMatchByYear(
       candidates,
       await getExpectedYear(),
-      BANGUMI_YEAR_TOLERANCE,
+      syncConfig.yearTolerance,
       (candidate) => resolveBangumiCandidateYear(candidate, years),
       {
         sourceForm,
         resolveForm: async (candidate) => {
-          const full = await resolveBangumiSubjectDetail(candidate, years);
+          const full = await loadBangumiSubject(candidate.id, years, candidate);
           return bangumiPlatformForm(full?.platform);
         },
       },
@@ -685,7 +678,7 @@ async function resolveBangumiViaExtMap(
     return null;
   }
 
-  const subject = await loadBangumiSubjectForExtMap(bgmId, years);
+  const subject = await loadBangumiSubject(bgmId, years);
   if (!subject) {
     consola.warn(
       'Bangumi ext-map candidate read failed; falling through to title search: ',
@@ -699,7 +692,7 @@ async function resolveBangumiViaExtMap(
     subject,
     itemTitles: extMapItemTitles(item, neodbItem),
     expectedYear: await resolveNeodbYear(neodbItem, years),
-    tolerance: BANGUMI_YEAR_TOLERANCE,
+    tolerance: syncConfig.yearTolerance,
     allowedTypes: CATEGORY_TO_BANGUMI_TYPES[item.category] ?? [],
   });
   if (verdict.ok) {
@@ -733,17 +726,26 @@ function extMapItemTitles(item: FeedItem, neodbItem: NeodbItem | null): string[]
  * ext-map 候选的完整 Bangumi 条目，复用本轮共享的 `YearCache` 缓存。读取失败缓存为 `null`，
  * 避免同一坏候选反复请求。
  */
-async function loadBangumiSubjectForExtMap(
+async function loadBangumiSubject(
   subjectId: number,
   years: YearCache,
+  inlineCandidate?: BangumiSubject,
 ): Promise<BangumiSubject | null> {
   if (years.bangumiSubjects.has(subjectId)) {
     return years.bangumiSubjects.get(subjectId) ?? null;
+  }
+  if (inlineCandidate?.infobox?.length) {
+    years.bangumiSubjects.set(subjectId, inlineCandidate);
+    years.bangumi.set(subjectId, bangumiSubjectYear(inlineCandidate));
+    return inlineCandidate;
   }
   await bangumiThrottle();
   const result = await getBangumiSubject(subjectId);
   const value = result.status === 'found' ? result.value : null;
   years.bangumiSubjects.set(subjectId, value);
+  // Keep the derived year cache in sync so a later year check for the same subject costs nothing.
+  // 同步写入派生的年份缓存，之后对同一条目的年份检查无需再请求。
+  years.bangumi.set(subjectId, value ? bangumiSubjectYear(value) : null);
   return value;
 }
 
@@ -783,7 +785,7 @@ async function resolveBookSubjectId(
   const sourceIsbn = await resolveNeodbBookIsbn(neodbItem, years);
   const fullCandidates: BangumiSubject[] = [];
   for (const candidate of candidates) {
-    const full = await resolveBangumiSubjectDetail(candidate, years);
+    const full = await loadBangumiSubject(candidate.id, years, candidate);
     if (!full) {
       consola.warn(
         'Bangumi book candidate read failed; keep unresolved instead of guessing: ',
@@ -825,7 +827,7 @@ function bookTitleCandidates(item: FeedItem, neodbItem: NeodbItem | null): strin
   ]) {
     const trimmed = raw?.trim();
     if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
+    const key = normalizeTitleKey(trimmed);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(trimmed);
@@ -865,32 +867,6 @@ async function resolveNeodbBookIsbn(
   const isbn = normalizeIsbn(detail?.isbn ?? neodbItem.isbn);
   years.neodbIsbn.set(neodbItem.uuid, isbn);
   return isbn;
-}
-
-/**
- * Full Bangumi subject for candidate evidence, cached for this run. A failed read is cached as
- * null so one bad candidate does not turn into repeated requests; the caller treats it as
- * unresolved rather than as an ISBN miss.
- * 候选完整条目缓存；失败也缓存为 null，避免反复请求；调用方将其视为 unresolved，而不是
- * 「没有 ISBN」。
- */
-async function resolveBangumiSubjectDetail(
-  candidate: BangumiSubject,
-  years: YearCache,
-): Promise<BangumiSubject | null> {
-  if (years.bangumiSubjects.has(candidate.id)) {
-    return years.bangumiSubjects.get(candidate.id) ?? null;
-  }
-  if (candidate.infobox?.length) {
-    years.bangumiSubjects.set(candidate.id, candidate);
-    return candidate;
-  }
-
-  await bangumiThrottle();
-  const result = await getBangumiSubject(candidate.id);
-  const value = result.status === 'found' ? result.value : null;
-  years.bangumiSubjects.set(candidate.id, value);
-  return value;
 }
 
 /**
@@ -946,6 +922,12 @@ async function resolveBangumiCandidateYear(
   const inline = bangumiSubjectYear(candidate);
   if (inline != null) {
     return inline;
+  }
+  if (years.bangumiSubjects.has(candidate.id)) {
+    const full = years.bangumiSubjects.get(candidate.id);
+    const year = full ? bangumiSubjectYear(full) : null;
+    years.bangumi.set(candidate.id, year);
+    return year;
   }
   if (years.bangumi.has(candidate.id)) {
     return years.bangumi.get(candidate.id) ?? null;

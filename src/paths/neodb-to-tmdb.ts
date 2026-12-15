@@ -101,6 +101,7 @@ import {
   type SyncCounters,
   type TmdbMediaType,
   type TmdbTarget,
+  type WrittenItem,
 } from '../types';
 import { printPathSummary } from '../sync-report';
 
@@ -194,6 +195,8 @@ type SyncContext = {
    */
   failedItems: ReviewDetail[];
   skippedItems: ReviewDetail[];
+  /** Successful (or dry-run predicted) writes, in encounter order, for the summary listing. / 成功（或空跑预测）写入的条目，按出现顺序，供摘要列出。 */
+  writtenItems: WrittenItem[];
   /**
    * At least one unmatched entry was really written to the review log. Distinguishes "the path
    * recorded them" from "the path merely intended to" — see `fillReport`.
@@ -299,6 +302,7 @@ export default async function runNeodbToTmdb(
     unmatchedItems: [],
     failedItems: [],
     skippedItems: [],
+    writtenItems: [],
     reviewLogWritten: false,
   };
 
@@ -366,6 +370,7 @@ function fillReport(report: PathReport, ctx: SyncContext): void {
   report.unresolvedItems = [...ctx.unmatchedItems];
   report.failedItems = [...ctx.failedItems];
   report.skippedItems = [...ctx.skippedItems];
+  report.writtenItems = [...ctx.writtenItems];
   // `unmatched > 0` alone would claim the log even when every write failed; the flag is set by
   // the writer itself.
   // 只看 `unmatched > 0` 会在每次写入都失败时仍然声明留档；这个标志由写入方自己置位。
@@ -788,6 +793,7 @@ async function applyPatch(
     if (patch.setRating !== null) ctx.counters.writtenRating += 1;
     if (patch.setWatchlist !== null) ctx.counters.writtenWatchlist += 1;
     ctx.counters.written += 1;
+    recordWrittenItem(ctx, target, label, meta);
     return true;
   }
 
@@ -834,7 +840,28 @@ async function applyPatch(
   }
 
   ctx.counters.written += 1;
+  recordWrittenItem(ctx, target, label, meta);
   return true;
+}
+
+/**
+ * Record one written item for the Markdown summary. Both real writes and dry-run predictions go
+ * through here so the `writtenItems` list always agrees with the `written` counter.
+ * 记录一条写入供 Markdown 摘要展示。真实写入与空跑预测都走这里，使 `writtenItems` 列表与
+ * `written` 计数始终一致。
+ */
+function recordWrittenItem(
+  ctx: SyncContext,
+  target: TmdbTarget,
+  label: string,
+  meta: { url: string; category: string; shelf: string },
+): void {
+  ctx.writtenItems.push({
+    title: label,
+    sourceUrl: meta.url,
+    targetUrl: `https://www.themoviedb.org/${target.mediaType}/${target.id}`,
+    category: meta.category,
+  });
 }
 
 /**

@@ -61,7 +61,7 @@ scanned = written + unchanged + skipped + unresolved + failed
 | `SYNC_SUMMARY_FILE`             | `.cache/sync-summary.md`              | 本轮 Markdown 汇总                                |
 | `SYNC_REPORT_FILE`              | `.cache/sync-report.json`             | 机器可读运行报告                                  |
 
-这些路径相对于进程工作目录。状态与留档写入采用同目录临时文件再改名，避免进程中断留下半份 JSON。TMDB 状态只在同步写入成功后更新；年份缓存只保存只读目录信息；Bangumi 游标只影响全量分页从哪里继续，不决定是否覆盖目标条目。
+这些路径相对于进程工作目录。状态、游标、年份缓存、ext-map 缓存与未匹配留档采用同目录临时文件再改名（`writeJsonAtomic`），避免进程中断留下半份 JSON；`sync-report.json` 同样原子写，`sync-summary.md` 为直接覆盖写。TMDB 增量状态在写入成功或确认 `unchanged` 后更新；年份缓存只保存只读目录信息；Bangumi 游标只影响全量分页从哪里继续，不决定是否覆盖目标条目。
 
 `Sync review queue` 工作流另用 Actions artifact 携带待核对名单状态；它与上述 `.cache` 同步状态不是同一文件或同一用途。细节见 [Actions 操作](github-actions.md)。
 
@@ -131,13 +131,15 @@ NeoDB、Bangumi、TMDB 的请求间隔由对应客户端实现，部分间隔可
 | `neodb-item-threw`           | ②    |   failed   | 路由                                               |
 | `neodb-read-failed`          | ②    |   failed   | 路由                                               |
 | `no-neodb-match`             | ②    | unresolved | 哨兵                                               |
-| `guard-target-status`        | ②    |  skipped   | 哨兵 / 不路由                                      |
+| `guard-target-status`        | ②    |  skipped   | 哨兵（由哨兵归属 ②）                               |
 | `category-not-allowed`       | ①②③  |  skipped   | 不路由（三链路共用）                               |
 | `bangumi-write-rejected`     | ③    |   failed   | 路由                                               |
 | `bangumi-item-threw`         | ③    |   failed   | 路由                                               |
 | `bangumi-read-failed`        | ③    |   failed   | 路由                                               |
 | `no-bangumi-match`           | ③    | unresolved | 哨兵                                               |
 | `guard-bangumi-status`       | ③    |  skipped   | 哨兵                                               |
+| `duplicate-bangumi-target`   | ③    |  skipped   | 路由                                               |
+| `progress-unplannable`       | ③    |  skipped   | 不路由                                             |
 | `item-threw`                 | ④    |   failed   | 路由                                               |
 | `duplicate-target`           | ④    |  skipped   | 路由                                               |
 | `neodb-unresolved`           | ④    | unresolved | 哨兵（临时失败）                                   |

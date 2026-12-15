@@ -11,6 +11,7 @@ import { neodbClient, neodbFailureCode } from './neodb-http';
 import { consola } from 'consola';
 import { sleep } from '../utils';
 import { normalizeIsbn } from '../rules/isbn';
+import { extractImdbIdFromNeodb, extractNeodbYear } from '../rules/tmdb-mapping';
 import { normalizeTitleKey } from '../rules/tmdb-matching';
 import type { BangumiSubjectType, NeodbItem } from '../types';
 
@@ -90,16 +91,19 @@ export async function fetchNeodbItemByUrl(
  * Fetch one catalogue entry from its own `api_url` — the fields the shelf listing never carries.
  * 用条目自身的 `api_url` 拉取完整目录条目 —— 也就是书架列表永远不带的字段。
  *
- * Why this exists: the shelf endpoint (`GET /api/me/shelf/{type}`) inlines `ItemSchema`, and
- * `ItemSchema` has no `year` / `pub_year`. Those two fields live only on the per-item schemas
- * (`MovieSchema`, `TVSchema`, the season schema) served from `api_url`. So the shelf payload is
- * enough to *describe* an item and not enough to *date* one — which is what the title-search level
- * needs; this detail fetch supplies the year used by `SYNC_YEAR_TOLERANCE`.
+ * Why this exists: the shelf endpoint (`GET /api/me/shelf/{type}`) inlines `ItemSchema`, which in
+ * practice does not carry `year` / `pub_year` (the type keeps both optional for future or
+ * self-hosted responses, and callers check them first). Those fields normally live on the
+ * per-item schemas (`MovieSchema`, `TVSchema`, the season schema) served from `api_url`. So the
+ * shelf payload is usually enough to *describe* an item and not enough to *date* one — which is
+ * what the title-search level needs; this detail fetch supplies the year used by
+ * `SYNC_YEAR_TOLERANCE`.
  *
- * 为什么需要它：书架端点（`GET /api/me/shelf/{type}`）内联的是 `ItemSchema`，而 `ItemSchema` 没有
- * `year` / `pub_year`。这两个字段只在 `api_url` 提供的条目级 schema（`MovieSchema`、`TVSchema`、
- * 季 schema）上。因此书架载荷足以**描述**一个条目，却不足以给它**定年** —— 标题搜索那一级正
- * 需要年份；这里读取详情，供 `SYNC_YEAR_TOLERANCE` 使用。
+ * 为什么需要它：书架端点（`GET /api/me/shelf/{type}`）内联的是 `ItemSchema`，实践中不带
+ * `year` / `pub_year`（类型保留两个可选字段以兼容未来或自建实例的响应，调用方也会先检查它们）。
+ * 这两个字段通常只在 `api_url` 提供的条目级 schema（`MovieSchema`、`TVSchema`、季 schema）上。
+ * 因此书架载荷通常足以**描述**一个条目，却不足以给它**定年** —— 标题搜索那一级正需要年份；
+ * 这里读取详情，供 `SYNC_YEAR_TOLERANCE` 使用。
  *
  * `api_url` is a catalogue path (`/api/movie/<uuid>`), so it goes through the same client and base
  * URL as every other catalogue call; a self-hosted instance works unchanged. Returns `null` rather
@@ -207,11 +211,8 @@ function neodbCategoryToSearchCategory(
 
 /** Bangumi subject id from external_resources, when present. / 从外链读取 Bangumi 条目 id。 */
 function bangumiIdOf(item: NeodbItem): string | undefined {
-  for (const resource of item.external_resources || []) {
-    const match = resource.url?.match(/bgm\.tv\/subject\/(\d+)/i);
-    if (match?.[1]) return match[1];
-  }
-  return undefined;
+  const id = extractBangumiIdFromNeodb(item);
+  return id == null ? undefined : String(id);
 }
 
 /**
@@ -317,7 +318,7 @@ async function searchNeodbCatalog(
  * 一条带豆瓣外链的「孪生条目」。
  */
 function itemYear(item: NeodbItem): number | undefined {
-  return item.year ?? item.pub_year;
+  return extractNeodbYear(item);
 }
 
 function yearMatches(
@@ -428,11 +429,7 @@ function stripSeasonSuffix(title: string): string {
 }
 
 function imdbOf(item: NeodbItem): string | undefined {
-  for (const resource of item.external_resources || []) {
-    const match = resource.url?.match(/imdb\.com\/title\/(tt\d+)/i);
-    if (match?.[1]) return match[1];
-  }
-  return undefined;
+  return extractImdbIdFromNeodb(item) ?? undefined;
 }
 
 function isbnsOf(item: NeodbItem): string[] {

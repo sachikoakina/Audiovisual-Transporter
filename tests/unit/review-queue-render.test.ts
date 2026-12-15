@@ -168,9 +168,9 @@ describe('render — 结果、类型与状态', () => {
       '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 想看（1）</b></summary>',
     );
     expect(body).toContain(
-      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 搁置（1）</b></summary>',
+      '<summary><b>&nbsp;&nbsp;&nbsp;&nbsp;└ 抛弃（1）</b></summary>',
     );
-    expect(body.indexOf('└ 想看')).toBeLessThan(body.indexOf('└ 搁置'));
+    expect(body.indexOf('└ 想看')).toBeLessThan(body.indexOf('└ 抛弃'));
   });
 
   it('renders the entry line as an ordered list item with link, reason and age', () => {

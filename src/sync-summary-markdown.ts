@@ -21,9 +21,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  normalizeReviewCategory as normalizeReviewCategoryVocab,
+  normalizeReviewShelf as normalizeReviewShelfVocab,
+} from './rules/review-vocab';
 import { renderDetailLines } from './rules/review-detail';
 import { pathHasFailed, type PathReport, type ReviewDetail } from './types';
-import { inActions } from './utils';
+import { inActions } from './sync-config';
 
 /**
  * The one word a report's state gets, shared by the console and the summary page.
@@ -148,6 +152,7 @@ const REVIEW_CATEGORY_ORDER = [
   'book',
   'movie',
   'tv',
+  'anime',
   'music',
   'game',
   'podcast',
@@ -159,6 +164,7 @@ const REVIEW_CATEGORY_LABELS: Record<string, string> = {
   book: '书籍',
   movie: '电影',
   tv: '电视剧',
+  anime: '动画',
   music: '音乐',
   game: '游戏',
   podcast: '播客',
@@ -170,6 +176,7 @@ const REVIEW_SHELF_ORDER = [
   'wishlist',
   'progress',
   'complete',
+  'on_hold',
   'dropped',
   'unknown',
 ] as const;
@@ -178,22 +185,21 @@ const REVIEW_SHELF_LABELS: Record<string, string> = {
   wishlist: '想看',
   progress: '在看',
   complete: '看过',
-  dropped: '搁置',
+  on_hold: '搁置',
+  dropped: '抛弃',
   unknown: '未分类',
 };
 
+// Reuse the shared review vocabulary instead of maintaining a second normalisation table here;
+// only the display-only folding of `other` into the empty "未分类" bucket stays local.
+// 复用共享的复核词汇，不再在这里维护第二套归一化表；仅保留展示层把 `other` 并入空串「未分类」的处理。
 function normalizeReviewCategory(category?: string): string {
-  const key = (category || '').trim().toLowerCase();
-  if (key === 'anime') return 'tv';
-  if (!key || key === 'other') return '';
-  return REVIEW_CATEGORY_LABELS[key] != null ? key : '';
+  const value = normalizeReviewCategoryVocab(category);
+  return value === 'other' ? '' : value;
 }
 
 function normalizeReviewShelf(shelf?: string): string {
-  const key = (shelf || '').trim().toLowerCase();
-  if (!key || key === 'unknown') return 'unknown';
-  if (key === 'on_hold') return 'dropped';
-  return REVIEW_SHELF_LABELS[key] != null ? key : 'unknown';
+  return normalizeReviewShelfVocab(shelf);
 }
 
 function writtenCategoryLabel(category?: string): string {
@@ -391,13 +397,12 @@ function appendKindEntries(
   lines: string[],
   kind: DetailKind,
   items: readonly ReviewDetail[],
-  total: number,
   platform: string,
 ): void {
-  if (total === 0) return;
+  if (items.length === 0) return;
 
   pushBlank(lines);
-  lines.push(`#### ${kind}（${total}）`);
+  lines.push(`#### ${kind}（${items.length}）`);
   pushBlank(lines);
   if (kind !== 'unresolved') {
     lines.push(SUMMARY_DETAIL_INTRO[kind]);
@@ -435,13 +440,6 @@ function appendKindEntries(
     }
 
     if (folded) endCollapsibleSection(lines);
-  }
-
-  if (items.length !== total) {
-    pushBlank(lines);
-    lines.push(
-      `_Detail covers ${items.length} of ${total}; the table above is authoritative._`,
-    );
   }
 }
 
@@ -504,16 +502,26 @@ function appendPathDetails(lines: string[], r: PathReport): void {
     }
 
     for (const kind of REVIEW_KIND_ORDER) {
-      appendKindEntries(
-        lines,
-        kind,
-        categoryItems.get(kind) ?? [],
-        totalForKind(r, kind),
-        platform,
-      );
+      appendKindEntries(lines, kind, categoryItems.get(kind) ?? [], platform);
     }
 
     if (!unclassified) endCollapsibleSection(lines);
+  }
+
+  // Coverage notes are path-level facts: a category heading already shows that category's own
+  // item count, so comparing its subset against the path-wide total would mislabel every
+  // category whenever details span more than one category.
+  // 覆盖度提示是整条链路级别的事实：分类标题显示的是该分类自己的条目数，拿分类子集去比整条
+  // 链路的总数，会在明细跨多个分类时把每个分类都标错。
+  for (const kind of REVIEW_KIND_ORDER) {
+    const items = byKind.get(kind) ?? [];
+    const total = totalForKind(r, kind);
+    if (items.length !== total) {
+      pushBlank(lines);
+      lines.push(
+        `_${kind} detail covers ${items.length} of ${total}; the table above is authoritative._`,
+      );
+    }
   }
 
   if (r.reviewLog) {

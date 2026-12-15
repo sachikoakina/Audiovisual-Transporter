@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { consola } from 'consola';
 import { renderDetailLines } from './rules/review-detail';
-import { outputConfig } from './sync-config';
+import { inActions, outputConfig } from './sync-config';
 import { renderSummaryMarkdown, stateLabel } from './sync-summary-markdown';
 import { pathHasFailed, type PathReport } from './types';
-import { inActions } from './utils';
+import { writeJsonAtomic } from './utils';
 
 /**
  * Display layer for sync results.
@@ -309,8 +309,7 @@ function publishRunReport(reports: readonly PathReport[]): void {
   const target = path.resolve(outputConfig.reportFile);
   const payload = { version: 1, generatedAt: new Date().toISOString(), paths: reports };
   try {
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(target, payload);
   } catch (error) {
     // Same policy as the summary: a write failure is noise, not a run failure.
     // 与摘要同一策略：写不进去是噪音，不是运行失败。

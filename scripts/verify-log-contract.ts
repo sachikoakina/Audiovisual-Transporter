@@ -7,13 +7,13 @@
  *   1. every reason slug in `DETAIL_REASONS` is still emitted by the path it claims;
  *   2. no slug is emitted by two different paths (a shared slug cannot be routed, and the table
  *      is only allowed to hold slugs with exactly one owner);
- *   3. the nine `indexOf` sentinels the parser relies on still appear in the source that prints
- *      them.
+ *   3. the sentinels the parser relies on (`indexOf` and `includes` literals) still appear in the
+ *      source that prints them.
  *
  * 名单是从控制台日志里解析出来的，因此有三样东西是承重的，而它们都不受类型系统保护：
  *   1. `DETAIL_REASONS` 里的每个 reason slug 仍由它声称的那条链路产出；
  *   2. 没有哪个 slug 被两条链路同时产出（共用 slug 无法路由，表里只允许唯一归属的 slug）；
- *   3. 解析器依赖的九个 `indexOf` 哨兵仍出现在打印它们的源码里。
+ *   3. 解析器依赖的哨兵（`indexOf` 与 `includes` 字面量）仍出现在打印它们的源码里。
  *
  * This does not replace reading the log; it stops a rename from silently emptying the list.
  * 它不替代读日志；它只是让一次重命名无法悄悄把名单清空。
@@ -49,6 +49,12 @@ const SENTINELS = [
   'NeoDB year fetch failed; counting as failed: ',
   'Item failed, continuing: ',
   'TMDB write threw, continuing: ',
+];
+
+/** `includes` sentinels the parser relies on, in addition to the `indexOf` list above. / 解析器依赖的 `includes` 哨兵，与上面的 `indexOf` 清单并列。 */
+const INCLUDED_SENTINELS = [
+  'Mark without a catalog item',
+  'Bangumi has Douban-absent status',
 ];
 
 const { check, section, summary } = createChecker();
@@ -167,6 +173,28 @@ for (const sentinel of SENTINELS) {
   const inSrc = [...sources.values()].some((source) => source.includes(sentinel));
   check(`the parser still matches "${sentinel.trim()}"`, inParser);
   check(`something in src/ still prints "${sentinel.trim()}"`, inSrc);
+}
+
+const includedLiterals = [...queueSource.matchAll(/\.includes\(\s*'([^']*)'/g)].map(
+  (match) => match[1],
+);
+const includedSet = new Set(includedLiterals);
+const declaredIncludedSet = new Set(INCLUDED_SENTINELS);
+check(
+  'no includes literal in the parser is missing from the list above',
+  [...includedSet].every((literal) => declaredIncludedSet.has(literal)),
+  [...includedSet].filter((literal) => !declaredIncludedSet.has(literal)).join(' | '),
+);
+check(
+  'no includes sentinel in the list is stale (absent from the parser source)',
+  [...declaredIncludedSet].every((literal) => includedSet.has(literal)),
+  [...declaredIncludedSet].filter((literal) => !includedSet.has(literal)).join(' | '),
+);
+for (const sentinel of INCLUDED_SENTINELS) {
+  const inParser = queueSource.includes(sentinel);
+  const inSrc = [...sources.values()].some((source) => source.includes(sentinel));
+  check(`the parser still includes "${sentinel}"`, inParser);
+  check(`something in src/ still prints "${sentinel}"`, inSrc);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -310,7 +338,7 @@ function reviewDetailReasons(source: string): Set<string> {
 /**
  * Reasons assigned through a variable instead of a literal, resolved by hand with the union they
  * come from named. `neodb-to-tmdb.ts` writes `reason: resolution.reason`, and `resolution` is a
- * `TmdbResolution` whose miss branch carries a `NoMatchReason`. Those nine values are the ones
+ * `TmdbResolution` whose miss branch carries a `NoMatchReason`. Those eight values are the ones
  * below; `verify-tmdb-mapping.ts` and `verify-rules.ts` already pin the union's membership, so a
  * new member shows up there first and this list is what forces it to be accounted for here too.
  * 通过变量而非字面量赋值的 reason，手工列出并注名其来源联合类型。`neodb-to-tmdb.ts` 写的是
@@ -346,7 +374,6 @@ const SENTINEL_IMPLIED_REASONS = new Set([
   'guard-bangumi-status',
   'guard-target-status',
   'neodb-unresolved',
-  'guard-bangumi-status',
 ]);
 
 /**
@@ -378,11 +405,21 @@ const INTENTIONALLY_UNROUTED_REASONS = new Set([
   'progress-unplannable',
 ]);
 
+/**
+ * Bucket ④ — report-only reasons. They never appear on a console line or in `DETAIL_REASONS`;
+ * the queue learns them from report metadata. `neodb-unresolved-404` is passed through a helper
+ * argument rather than a push-site literal, which is why the emitted scan cannot see it.
+ * 桶④ —— 仅报表 reason。它们不出现在控制台行或 `DETAIL_REASONS` 中，名单从报告元数据获知。
+ * `neodb-unresolved-404` 经 helper 实参传递而非 push 位点字面量，因此 emitted 扫描看不到它。
+ */
+const REPORT_ONLY_REASONS = new Set(['neodb-unresolved-404']);
+
 const allowedReasons = new Set([
   ...ROUTED_REASONS,
   ...SENTINEL_IMPLIED_REASONS,
   ...INTENTIONALLY_UNROUTED_REASONS,
   ...RESOLUTION_REASONS,
+  ...REPORT_ONLY_REASONS,
 ]);
 
 const emitted = new Map<string, string[]>();
@@ -429,6 +466,42 @@ check(
   'every intentionally-unrouted reason is still emitted (no stale allowlist entries)',
   unroutedButUnused.length === 0,
   `allowlisted but never emitted: ${unroutedButUnused.sort().join(', ')}`,
+);
+
+// ───────────────────────────────────────────────────────────────────────────
+section('Reason table in docs / 文档 reason 总表');
+
+// `docs/reference.md` declares itself the single source of truth for reason slugs. Read its
+// table and compare it with the buckets in both directions, so adding/removing a slug without
+// updating the doc cannot pass unnoticed.
+// `docs/reference.md` 声明自己是 reason slug 的唯一出处。读取该表并与这里的桶双向比对，使新增/
+// 删除 slug 却漏改文档时无法悄悄通过。
+const referenceText = fs.readFileSync(path.join(root, 'docs/reference.md'), 'utf8');
+const reasonTableSection =
+  referenceText.split(/^## reason 总表.*$/m)[1]?.split(/^## /m)[0] ?? '';
+const docReasonSlugs = new Set(
+  [...reasonTableSection.matchAll(/^\|\s*`([a-z0-9-]+)`\s*\|/gm)].map(
+    (match) => match[1]!,
+  ),
+);
+const missingInDoc = [...allowedReasons]
+  .filter((reason) => !docReasonSlugs.has(reason))
+  .sort();
+const extraInDoc = [...docReasonSlugs]
+  .filter((reason) => !allowedReasons.has(reason))
+  .sort();
+check(
+  'docs/reference.md reason table matches the reason buckets in both directions',
+  docReasonSlugs.size > 0 && missingInDoc.length === 0 && extraInDoc.length === 0,
+  `missing: ${missingInDoc.join(', ') || 'none'}; extra: ${extraInDoc.join(', ') || 'none'}`,
+);
+const staleReportOnly = [...REPORT_ONLY_REASONS].filter(
+  (reason) => ![...sources.values()].some((source) => source.includes(reason)),
+);
+check(
+  'every report-only reason is still mentioned by a path source',
+  staleReportOnly.length === 0,
+  `report-only but absent from paths: ${staleReportOnly.join(', ')}`,
 );
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -584,6 +657,32 @@ check(
   `read by src/ but exempted as review-queue-only: ${[...REVIEW_QUEUE_ONLY]
     .filter((name) => srcEnvNames.has(name))
     .join(', ')}`,
+);
+
+const reviewYml = fs.readFileSync(
+  path.join(root, '.github/workflows/sync-review-queue.yml'),
+  'utf8',
+);
+const notReadByQueue = [...REVIEW_QUEUE_ONLY].filter(
+  (name) => !queueSource.includes(name),
+);
+const notForwardedByReviewYml = [...REVIEW_QUEUE_ONLY].filter(
+  (name) => !reviewYml.includes(name),
+);
+check(
+  'every review-queue-only variable is read by review-queue.mjs and forwarded by sync-review-queue.yml',
+  notReadByQueue.length === 0 && notForwardedByReviewYml.length === 0,
+  `not read: ${notReadByQueue.join(', ') || 'none'}; not forwarded: ${notForwardedByReviewYml.join(', ') || 'none'}`,
+);
+check(
+  'sync-review-queue.yml forwards custom NeoDB/TMDB endpoints for read-only verification',
+  ['NEODB_BASE_URL', 'TMDB_BASE_URL', 'TMDB_LANGUAGE'].every((name) =>
+    reviewYml.includes(name),
+  ),
+);
+check(
+  'sync-review-queue.yml does not receive TMDB write credentials',
+  !/TMDB_SESSION_ID|TMDB_ACCESS_TOKEN/.test(reviewYml),
 );
 
 check(

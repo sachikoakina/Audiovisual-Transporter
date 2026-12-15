@@ -21,6 +21,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_TMDB_SHELF_TYPES } from '../src/sync-config';
 import { createChecker } from './verify-lib';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -107,7 +108,7 @@ function repoPath(token: string): string | null {
   if (clean === '.env.example') {
     return clean;
   }
-  return /^(?:src|scripts|docs|tests)\//.test(clean) ? clean : null;
+  return /^(?:src|scripts|docs|tests|data)\//.test(clean) ? clean : null;
 }
 
 /** Paths the README offers the reader — backticked and linked. / README 提供给读者的路径（反引号与链接）。 */
@@ -169,9 +170,47 @@ function main(): void {
     .filter((token) => !fs.existsSync(path.join(ROOT, token)))
     .sort();
   checker.check(
-    'every src/scripts/docs/tests path the README names exists',
+    'every src/scripts/docs/tests/data path the README names exists',
     missingPaths.length === 0,
     missingPaths.join(', '),
+  );
+
+  checker.section('docs/：路径与本地链接');
+  // The docs pages are the reference material linked from the README, so a stale file path or
+  // broken relative link there is the same kind of quiet failure this script exists to catch.
+  // docs 页面是 README 链接到的参考材料；其中过期的文件路径或失效的相对链接，正是本脚本要抓的
+  // 同类静默失败。
+  const docsDir = path.join(ROOT, 'docs');
+  const docFiles = fs
+    .readdirSync(docsDir)
+    .filter((name) => name.endsWith('.md'))
+    .sort();
+  const docProblems: string[] = [];
+  for (const name of docFiles) {
+    const text = fs.readFileSync(path.join(docsDir, name), 'utf8');
+    for (const token of readmePaths(text)) {
+      if (!fs.existsSync(path.join(ROOT, token))) {
+        docProblems.push(`docs/${name}: ${token}`);
+      }
+    }
+    for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      const target = match[1]!;
+      if (/^(?:https?:|mailto:|#)/i.test(target)) {
+        continue;
+      }
+      const local = target.split('#')[0]!;
+      if (!local) {
+        continue;
+      }
+      if (!fs.existsSync(path.join(docsDir, decodeURIComponent(local)))) {
+        docProblems.push(`docs/${name}: link ${target}`);
+      }
+    }
+  }
+  checker.check(
+    'every repo path and local link in docs/*.md exists',
+    docProblems.length === 0,
+    docProblems.join(', '),
   );
 
   checker.section('README：命令');
@@ -236,11 +275,12 @@ function main(): void {
   );
 
   checker.section('README：默认书架');
-  // The table and the template must agree, or the reader copies one and gets the other.
-  // 表格与模板必须一致，否则读者抄到的是其中一份。
-  const shelfDefault = 'wishlist,progress,complete,dropped';
+  // Compare the docs against the code default rather than a second hardcoded literal; otherwise
+  // all three could drift together while this check stayed green.
+  // 把文档与代码默认值比对，而不是再硬编码一份字面量；否则三者可能一起漂移而检查仍然全绿。
+  const shelfDefault = DEFAULT_TMDB_SHELF_TYPES.join(',');
   checker.check(
-    `README states the default shelf list (${shelfDefault})`,
+    `README states the code default shelf list (${shelfDefault})`,
     readme.includes(shelfDefault),
   );
   checker.check(

@@ -3,20 +3,11 @@
  * defects actually lived.
  * 链路④，用客户端替身端到端驱动 —— 三轮评审里那些缺陷真正居住的那一层。
  *
- * The three cases below are the three ways `syncCollectionToNeodb` can end, and they are the
- * three that were wrong at some point in this repo's history:
- *
- *   1. NeoDB refuses the write → the item must be `failed`, with a detail, and the self-check
- *      must still add up (`611f3f3`).
- *   2. The read fails for one item → **nothing is written** and the item is `failed`
- *      (`b35595b`, the fail-closed rule).
- *   3. The read fails on credentials → the path aborts instead of failing every remaining item
- *      (`b35595b`, the `auth` scope).
- *
- * 下面三种情形覆盖 `syncCollectionToNeodb` 的关键出口：
- *   1. NeoDB 拒绝写入 → 该条必须 `failed` 且有明细，且自检仍然对得上（`611f3f3`）。
- *   2. 单条读取失败 → **什么都不写**，该条计入 `failed`（`b35595b` 的 fail-closed 规则）。
- *   3. 凭据读取失败 → 整条链路 abort，而不是让剩下每一条都失败一遍（`b35595b` 的 `auth`）。
+ * The original three cases are still covered below (NeoDB refuses a write, a per-item read fails,
+ * a credential read aborts), together with full-sync cursors, mark time, visibility, duplicate
+ * targets, failed progress writes and capped/truncated reporting.
+ * 下面仍覆盖最初的三类情形（NeoDB 拒绝写入、单条读取失败、凭据读取失败触发 abort），并补充了
+ * 全量游标、标记时间、可见性、重复目标、进度写入失败与 capped/truncated 报告。
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,6 +21,8 @@ const cursorPath = vi.hoisted(() => ({ value: '' }));
 const listBangumiCollections = vi.fn();
 const markNeodbItem = vi.fn();
 const getNeodbMark = vi.fn();
+const getNeodbProgress = vi.fn();
+const setNeodbProgress = vi.fn();
 const resolveNeodbItemForBangumiUrl = vi.fn();
 let resolutionFailure: 'not-found' | 'temporary' | undefined;
 /**
@@ -74,8 +67,8 @@ vi.mock('../../src/clients/neodb-catalog', () => ({
 vi.mock('../../src/clients/neodb-shelf', () => ({
   getNeodbMark: (...args: unknown[]) => getNeodbMark(...args),
   markNeodbItem: (...args: unknown[]) => markNeodbItem(...args),
-  getNeodbProgress: async () => null,
-  setNeodbProgress: async () => false,
+  getNeodbProgress: (...args: unknown[]) => getNeodbProgress(...args),
+  setNeodbProgress: (...args: unknown[]) => setNeodbProgress(...args),
 }));
 
 vi.mock('../../src/sync-config', () => ({
@@ -147,6 +140,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   resolutionFailure = undefined;
   resolutionDoubanLinkPresent = false;
+  getNeodbProgress.mockResolvedValue(null);
+  setNeodbProgress.mockResolvedValue(true);
   listBangumiCollections.mockResolvedValue({ total: 1, data: [collection] });
   resolveNeodbItemForBangumiUrl.mockResolvedValue({
     uuid: 'uuid-1',
@@ -249,6 +244,61 @@ describe('④ Bangumi → NeoDB', () => {
     expect(listBangumiCollections).toHaveBeenCalledTimes(1);
     expect(markNeodbItem).not.toHaveBeenCalled();
     expect(report.failed).toBe(0);
+  });
+
+  it('counts a failed progress write as failed instead of written', async () => {
+    const previousProgress = syncConfig.bangumiNeodbProgress;
+    syncConfig.bangumiNeodbProgress = true;
+    listBangumiCollections.mockResolvedValue({
+      total: 1,
+      data: [{ ...collection, ep_status: 13 }],
+    });
+    resolveNeodbItemForBangumiUrl.mockResolvedValue({
+      uuid: 'uuid-1',
+      title: '标题',
+      display_title: '标题',
+      category: 'tv',
+      type: 'tv',
+    });
+    getNeodbMark.mockResolvedValue({ status: 'absent' });
+    markNeodbItem.mockResolvedValue(true);
+    setNeodbProgress.mockResolvedValue(false);
+
+    try {
+      const report = await syncBangumiToNeodb(false);
+
+      expect(report.written).toBe(0);
+      expect(report.failed).toBe(1);
+      expect(report.failedItems[0]?.reason).toContain(
+        'NeoDB rejected the progress update',
+      );
+      expect(selfCheckHolds(report)).toBe(true);
+    } finally {
+      syncConfig.bangumiNeodbProgress = previousProgress;
+    }
+  });
+
+  it('marks the report truncated when a collection page request fails', async () => {
+    listBangumiCollections.mockResolvedValue(null);
+
+    const report = await syncBangumiToNeodb(false);
+
+    expect(report.truncated).toBe(true);
+    expect(report.failed).toBe(0);
+    expect(selfCheckHolds(report)).toBe(true);
+  });
+
+  it('marks a single-page run as capped only when more collections remain', async () => {
+    listBangumiCollections.mockResolvedValue({ total: 100, data: [collection] });
+    getNeodbMark.mockResolvedValue({ status: 'absent' });
+    markNeodbItem.mockResolvedValue(true);
+
+    const capped = await syncBangumiToNeodb(false);
+    expect(capped.capped).toBe(true);
+
+    listBangumiCollections.mockResolvedValue({ total: 1, data: [collection] });
+    const complete = await syncBangumiToNeodb(false);
+    expect(complete.capped).toBe(false);
   });
 });
 

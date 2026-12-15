@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyStatusGuard,
+  COLLECTION_RANK,
   compareClaims,
   shouldSkipClaim,
   type TargetClaim,
@@ -69,5 +70,11 @@ describe('applyStatusGuard', () => {
 
   it('never blocks progress -> complete', () => {
     expect(applyStatusGuard('progress', 'complete', 'no-downgrade')).toBe('complete');
+  });
+});
+
+describe('COLLECTION_RANK', () => {
+  it('keeps the shared ordering used by path ④ sorting and claim comparison', () => {
+    expect(COLLECTION_RANK).toEqual({ 1: 1, 2: 3, 3: 2, 4: 2, 5: 0 });
   });
 });

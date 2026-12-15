@@ -18,7 +18,6 @@
  * 「跑过且无事」。`aborted` 同时会让整轮以非零退出码结束 —— 这是刻意的：启用了链路却没有凭据
  * 属于配置错误。
  */
-import dotenv from 'dotenv';
 import { consola } from 'consola';
 import { DOUBAN_EXPRESSED_STATUSES, doubanStarsToTenPoint } from '../rules/douban';
 import { mergeNeodbMark } from '../rules/neodb-mark-merge';
@@ -42,8 +41,6 @@ import {
 import { printPathSummary } from '../sync-report';
 import { PathAbortedError, failureReason, readOptionalOrThrow } from '../read-guards';
 import { itemLabel, upsertReviewEntry } from '../utils';
-
-dotenv.config();
 
 const LABEL = 'Douban → NeoDB';
 
@@ -280,7 +277,7 @@ async function syncFeedItemToNeodb(
   // "not marked yet" and created over.
   // 读取失败会抛出：这一条原样不动并计入失败，而不是被当成「还没有标记」直接新建覆盖。
   const mark = readOptionalOrThrow(await getNeodbMark(neodbItem.uuid), 'NeoDB mark');
-  if (mark?.visibility === undefined) {
+  if (mark && mark.visibility === undefined) {
     consola.warn(
       'NeoDB mark has no visibility; keeping the configured target without forcing a write: ',
       label,

@@ -14,6 +14,7 @@
  */
 import type { BangumiSubject } from '../clients/bangumi';
 import type { BangumiSubjectType, TmdbTarget } from '../types';
+import { bangumiSubjectYear, parseBangumiYear } from './bangumi-year';
 import { normalizeTitleKey } from './tmdb-matching';
 
 /** One upstream record, normalised to the fields this repo consumes. / 一条上游记录，只保留本仓库使用的字段。 */
@@ -231,25 +232,6 @@ function hasTitleOverlap(a: Set<string>, b: Set<string>): boolean {
   return false;
 }
 
-function parseYear(raw: unknown): number | null {
-  if (typeof raw === 'number') {
-    return Number.isInteger(raw) && raw > 0 ? raw : null;
-  }
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const match = raw.trim().match(/^(\d{4})/);
-  return match ? Number(match[1]) : null;
-}
-
-function subjectYear(subject: BangumiSubject): number | null {
-  return (
-    parseYear(subject.air_year) ??
-    parseYear(subject.air_date) ??
-    parseYear(subject.date)
-  );
-}
-
 /**
  * Verify a `bgm_id → tmdb_id` candidate against the NeoDB item and the fetched TMDB entity:
  *   1. the record's Bangumi titles must overlap the NeoDB item's titles;
@@ -274,7 +256,7 @@ export function verifyExtMapTmdbRecord(input: {
     return { ok: false, reason: 'title-mismatch' };
   }
 
-  const recordYear = parseYear(input.record.date);
+  const recordYear = parseBangumiYear(input.record.date);
   if (recordYear == null || input.target.year == null) {
     return { ok: false, reason: 'year-missing' };
   }
@@ -310,7 +292,7 @@ export function evaluateExtMapBangumiCandidate(input: {
     return { ok: false, reason: 'type-not-allowed' };
   }
 
-  const year = subjectYear(subject);
+  const year = bangumiSubjectYear(subject);
   const bothYearsKnown = expectedYear != null && year != null;
   if (bothYearsKnown && Math.abs(year - expectedYear) > Math.max(0, tolerance)) {
     return { ok: false, reason: 'year-drift' };

@@ -5,7 +5,7 @@
  * 把一轮 `sync` 的控制台日志变成一份去重、增量维护的待核对名单，用 90 天的 Actions
  * artifact 跨轮携带。
  *
- * Design constraints (see the review queue section of docs/reference.md):
+ * Design constraints (see the review queue section of docs/github-actions.md):
  * 设计约束（理由见 docs/reference.md 的「待核对名单」）：
  *
  *   1. It reads logs only. `src/` is untouched, so it cannot invent facts that the
@@ -49,6 +49,7 @@ const CATEGORY_ORDER = [
   'book',
   'movie',
   'tv',
+  'anime',
   'music',
   'game',
   'podcast',
@@ -59,6 +60,7 @@ const CATEGORY_LABELS = new Map([
   ['book', '书籍'],
   ['movie', '电影'],
   ['tv', '电视剧'],
+  ['anime', '动画'],
   ['music', '音乐'],
   ['game', '游戏'],
   ['podcast', '播客'],
@@ -69,12 +71,20 @@ const CATEGORY_LABELS = new Map([
 const SHELF_INDENT = '&nbsp;&nbsp;&nbsp;&nbsp;└ ';
 
 /** User-state order and display names. / 用户状态顺序与显示名。 */
-const SHELF_ORDER = ['wishlist', 'progress', 'complete', 'dropped', 'unknown'];
+const SHELF_ORDER = [
+  'wishlist',
+  'progress',
+  'complete',
+  'on_hold',
+  'dropped',
+  'unknown',
+];
 const SHELF_LABELS = new Map([
   ['wishlist', '想看'],
   ['progress', '在看'],
   ['complete', '看过'],
-  ['dropped', '搁置'],
+  ['on_hold', '搁置'],
+  ['dropped', '抛弃'],
   ['unknown', '未分类'],
 ]);
 
@@ -98,17 +108,23 @@ function splitMeta(text) {
   };
 }
 
+// Mirrors `src/rules/review-vocab.ts`: keep `anime` and `on_hold` as their own buckets instead
+// of folding them into `tv` / `dropped`; only `other` folds into the display-only empty bucket.
+// 与 `src/rules/review-vocab.ts` 保持一致：`anime` 与 `on_hold` 保持独立分组，不并入
+// `tv` / `dropped`；只有 `other` 并入仅用于展示的空桶。
 function normalizeCategory(value) {
   const key = String(value || '').toLowerCase();
-  if (key === 'anime') return 'tv';
   if (!key || key === 'other') return '';
+  if (key === 'drama') return 'performance';
+  if (key === 'real') return 'tv';
   return CATEGORY_ORDER.includes(key) ? key : '';
 }
 
 function normalizeShelf(value) {
   const key = String(value || '').toLowerCase();
   if (!key || key === 'unknown') return 'unknown';
-  if (key === 'on_hold') return 'dropped';
+  if (key === 'doing') return 'progress';
+  if (key === 'hold' || key === 'onhold') return 'on_hold';
   return SHELF_ORDER.includes(key) ? key : 'unknown';
 }
 
@@ -224,9 +240,10 @@ function makeKey(source, { url, id, title }) {
  * to ① — a `failed` from ③ printed `· 标题[链接] — bangumi-write-rejected`, matched nothing, and
  * vanished from the list without a trace.
  *
- * A slug earns a place here only if exactly one path emits it. `category-not-allowed` (①②③) and
- * `guard-target-status` (②…④) are shared, so they stay out: guessing a source would be worse than
- * saying "could not attribute", which the summary already does in words.
+ * A slug earns a place here only if exactly one path emits it and it is emitted as a detail-line
+ * reason. `category-not-allowed` (①②③) is shared, so it stays out: guessing a source would be
+ * worse than saying "could not attribute". `guard-target-status` is emitted only by ②, but it has
+ * no detail line — it is derived from the log sentinel below, so it is not listed in this table.
  *
  * `· 标签 — reason` 明细行 → 打印它的链路。
  *
@@ -235,8 +252,9 @@ function makeKey(source, { url, id, title }) {
  * —— ③ 的 `failed` 打的是 `· 标题[链接] — bangumi-write-rejected`，一条规则都不匹配，于是
  * 无声无息地从名单里消失。
  *
- * 只有唯一链路使用的 slug 才能进表。`category-not-allowed`（①②③）与 `guard-target-status`
- * （②…④）是多条链路共用的，留在表外：猜一个来源比「无法归属」更坏，而后者摘要里已经用文字说了。
+ * 只有唯一链路产出、且以明细行 reason 形式出现的 slug 才能进表。`category-not-allowed`（①②③）
+ * 是多链路共用，留在表外：猜一个来源比「无法归属」更坏。`guard-target-status` 仅由 ② 产出，
+ * 但没有明细行 —— 它由下方日志哨兵推导，因此不列在这张表里。
  */
 const DETAIL_REASONS = new Map([
   ['notion-insert-failed', ['failed', 'douban→notion']],
@@ -1073,8 +1091,7 @@ export function render({
             .filter((item) => normalizeShelf(item.shelf) === shelf)
             .sort(
               (a, b) =>
-                a.title.localeCompare(b.title, 'zh') ||
-                String(a.key).localeCompare(String(b.key)),
+                byText(a.title, b.title) || byText(String(a.key), String(b.key)),
             );
           const shelfLabel = SHELF_LABELS.get(shelf) ?? shelf;
           const folded = shelves.length > 1;

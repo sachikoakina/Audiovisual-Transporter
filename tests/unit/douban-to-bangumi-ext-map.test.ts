@@ -188,4 +188,29 @@ describe('③ BangumiExtLinker mapping level', () => {
     expect(searchBangumiSubjects).toHaveBeenCalledWith('葬送的芙莉莲', [2, 6]);
     expect(report.unresolved).toBe(1);
   });
+
+  it('deduplicates book title candidates with the shared normalized title key', async () => {
+    fetchNeodbItemByUrl.mockResolvedValue({
+      uuid: 'book-1',
+      display_title: 'The  Matrix',
+      title: 'The Matrix',
+      localized_title: [],
+      external_resources: [],
+    });
+    const book: FeedItem = {
+      id: '1234567',
+      link: 'https://book.douban.com/subject/1234567/',
+      title: 'The Matrix',
+      rating: 5,
+      comment: null,
+      time: '2024-01-01T00:00:00Z',
+      status: ItemStatus.Complete,
+      category: ItemCategory.Book,
+    };
+
+    await syncDoubanToBangumi([book]);
+
+    expect(searchBangumiSubjects).toHaveBeenCalledTimes(1);
+    expect(searchBangumiSubjects).toHaveBeenCalledWith('The  Matrix', [1]);
+  });
 });

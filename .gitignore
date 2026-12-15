@@ -15,20 +15,9 @@ credentials*.json
 *.cache.json
 sync-state.json
 
-# ─── probe output (raw API dumps) ───────────────────────────────────────
-probe-output
-*.probe.json
-
-# ─── virtualenv / python tooling ────────────────────────────────────────
-.venv
-venv
-__pycache__
-*.pyc
-
 # ─── logs ───────────────────────────────────────────────────────────────
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 
 # ─── editors ────────────────────────────────────────────────────────────
 .idea
@@ -42,17 +31,6 @@ yarn-error.log*
 # ─── os ─────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
-
-# ─── local artifacts ────────────────────────────────────────────────────
-# chromium local user dir
-udata
-# exported csv / intermediate json
-*.csv
-db-*.json
-# scratch files
-tmp*
-/test.*
-assets
 
 # assistant project data, not source
 .codebuddy/

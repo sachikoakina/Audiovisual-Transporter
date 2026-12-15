@@ -162,6 +162,25 @@ export type CategoryAllowlist<T extends string> =
   | { mode: 'none'; raw: string }
   | { mode: 'set'; values: ReadonlySet<T> };
 
+function parseProfileEnv<T extends string>(
+  envName: string,
+  allowed: readonly T[],
+  defaultValue: T,
+): T {
+  const raw = process.env[envName];
+  if (raw === undefined || raw.trim() === '') {
+    return defaultValue;
+  }
+  const value = raw.trim().toLowerCase();
+  if ((allowed as readonly string[]).includes(value)) {
+    return value as T;
+  }
+  consola.warn(
+    `${envName}=${raw} is invalid (use ${allowed.join('|')}); falling back to ${defaultValue}`,
+  );
+  return defaultValue;
+}
+
 /**
  * Parse merge profile. Empty/unset → defaultValue.
  * Invalid values warn and fall back to defaultValue.
@@ -172,18 +191,7 @@ export function parseMergeProfile(
   envName: string,
   defaultValue: NeodbMergeProfile = 'neodb_prefer',
 ): NeodbMergeProfile {
-  const raw = process.env[envName];
-  if (raw === undefined || raw.trim() === '') {
-    return defaultValue;
-  }
-  const value = raw.trim().toLowerCase();
-  if (value === 'overwrite' || value === 'neodb_prefer') {
-    return value;
-  }
-  consola.warn(
-    `${envName}=${raw} is invalid (use overwrite|neodb_prefer); falling back to ${defaultValue}`,
-  );
-  return defaultValue;
+  return parseProfileEnv(envName, ['overwrite', 'neodb_prefer'] as const, defaultValue);
 }
 
 /** Bangumi-specific target-first/overwrite switch. / Bangumi 专用的目标优先/覆盖开关。 */
@@ -191,18 +199,11 @@ export function parseBangumiMergeProfile(
   envName: string,
   defaultValue: BangumiMergeProfile = 'bangumi_prefer',
 ): BangumiMergeProfile {
-  const raw = process.env[envName];
-  if (raw === undefined || raw.trim() === '') {
-    return defaultValue;
-  }
-  const value = raw.trim().toLowerCase();
-  if (value === 'overwrite' || value === 'bangumi_prefer') {
-    return value;
-  }
-  consola.warn(
-    `${envName}=${raw} is invalid (use overwrite|bangumi_prefer); falling back to ${defaultValue}`,
+  return parseProfileEnv(
+    envName,
+    ['overwrite', 'bangumi_prefer'] as const,
+    defaultValue,
   );
-  return defaultValue;
 }
 
 /** Parse a per-path mark-time policy. / 解析按链路设置的标记时间策略。 */
@@ -314,6 +315,8 @@ export const syncConfig = {
   doubanBangumiComment: parseBangumiMergeProfile('SYNC_DOUBAN_BANGUMI_COMMENT'),
   /** Bangumi collections → NeoDB / Bangumi 收藏 → NeoDB */
   bangumiNeodb: envEnabled('SYNC_BANGUMI_NEODB', true),
+  /** Walk every Bangumi collection page this run (default: first page only). / 本次运行是否遍历全部 Bangumi 收藏页（默认只取第一页）。 */
+  bangumiNeodbFullSync: envEnabled('BANGUMI_NEODB_FULL_SYNC', false),
   /** Bangumi → NeoDB progress (episode/chapter/track). Default off. / Bangumi → NeoDB 进度，默认关闭。 */
   bangumiNeodbProgress: envEnabled('SYNC_BANGUMI_NEODB_PROGRESS', false),
   /** Cursor for a full Bangumi → NeoDB walk. Only full runs read it. / 全量遍历的游标，仅全量读取。 */
@@ -370,6 +373,51 @@ export const syncConfig = {
   /** Shared year tolerance for title matching. / 标题匹配共用的年份容差。 */
   yearTolerance: envInt('SYNC_YEAR_TOLERANCE', 1, 0),
 };
+
+/**
+ * Client-level environment values, centralised here like every other env read so that
+ * `dotenv.config()` runs exactly once before any module reads a credential or UA.
+ * 客户端级环境值，与其他环境读取一样集中于此，确保 `dotenv.config()` 只运行一次，且早于任何
+ * 模块读取凭据或 UA。
+ */
+function parseBangumiCollectionLimit(): number {
+  const raw = process.env.BANGUMI_COLLECTION_LIMIT;
+  // `Number('')` is 0 and `Number('abc')` is NaN; both used to reach Bangumi as `limit=1` or
+  // `limit=NaN`. Anything unusable falls back to the default page size instead.
+  // `Number('')` 是 0、`Number('abc')` 是 NaN；两者过去会以 `limit=1` 或 `limit=NaN` 发给 Bangumi。
+  // 任何不可用的值都回落到默认页大小。
+  if (raw === undefined || raw.trim() === '') {
+    return 50;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? Math.floor(Math.min(Math.max(parsed, 1), 50)) : 50;
+}
+
+export const bangumiConfig = {
+  /** `BANGUMI_ACCESS_TOKEN`. `undefined` disables every authenticated call. / 未设置时跳过所有需鉴权的调用。 */
+  token: process.env.BANGUMI_ACCESS_TOKEN,
+  /** Page size for collection listing, clamped to Bangumi's accepted maximum of 50. / 收藏列表分页大小，约束在 50 以内。 */
+  collectionLimit: parseBangumiCollectionLimit(),
+  /** Bangumi requires a descriptive UA with a real URL. / Bangumi 要求带真实链接的可识别 UA。 */
+  userAgent:
+    process.env.BANGUMI_USER_AGENT ||
+    'audiovisual-transporter/1.0 (+https://github.com/sachikoakina/Audiovisual-Transporter)',
+};
+
+export const doubanConfig = {
+  userId: process.env.DOUBAN_USER_ID,
+  /** Douban's WAF judges RSS and subject pages by UA; keep one shared browser-like default. / 豆瓣 WAF 按 UA 判断请求，RSS 与条目页共用同一默认 UA。 */
+  userAgent:
+    process.env.DOUBAN_RSS_USER_AGENT ||
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+};
+
+export const notionConfig = {
+  token: process.env.NOTION_TOKEN,
+};
+
+/** Whether the process is running on GitHub Actions. / 当前进程是否运行在 GitHub Actions 中。 */
+export const inActions = process.env.GITHUB_ACTIONS === 'true';
 
 /**
  * BangumiExtLinker mapping data (③ and ⑤), kept as its own object so enabling it cannot perturb
@@ -580,7 +628,7 @@ export const outputConfig = {
  * 得了的书架永远不被读取。顺序不再决定谁能拿到条目配额 —— `SYNC_MAX_ITEMS` 现在按
  * 「书架×分类」独立计算。
  */
-const DEFAULT_TMDB_SHELF_TYPES: readonly ShelfType[] = [
+export const DEFAULT_TMDB_SHELF_TYPES: readonly ShelfType[] = [
   'wishlist',
   'progress',
   'complete',
@@ -649,7 +697,7 @@ function resolveRatingProfile(): RatingProfile {
     return 'overwrite';
   }
   consola.warn(
-    `SYNC_NEODB_TMDB_RATING=${raw} is invalid (use tmdb_prefer|overwrite); using tmdb_prefer.`,
+    `SYNC_NEODB_TMDB_RATING=${raw} is invalid (use tmdb_prefer|overwrite; neodb_prefer is an alias for overwrite); using tmdb_prefer.`,
   );
   return 'tmdb_prefer';
 }
@@ -659,6 +707,8 @@ function resolveRatingProfile(): RatingProfile {
  * NeoDB 连接配置，由 ②③④⑤ 共用 —— 它并不属于 TMDB 链路。
  */
 export const neodbConfig = {
+  /** NeoDB API token. `undefined` disables every authenticated call. / NeoDB API 令牌；未设置时跳过所有需鉴权的调用。 */
+  token: process.env.NEODB_API_TOKEN,
   /** Self-hosted instances: point this at your server. / 自建实例：把它指向你自己的服务器。 */
   baseUrl: stripTrailingSlash(process.env.NEODB_BASE_URL || 'https://neodb.social'),
   requestDelayMs: envInt('NEODB_REQUEST_DELAY_MS', 300),
@@ -739,7 +789,7 @@ export const neodbTmdbConfig = {
   },
 };
 
-/** Categories the user asked for, restricted to what TMDB can hold. / 用户要求的分类，并限定在 TMDB 能承载的范围内。 */
+/** Categories the user asked for. Non-movie/tv tokens are kept as-is and skipped by the path as `unmapped-category`. / 用户请求的分类；非 movie/tv 的 token 原样保留，由链路按 `unmapped-category` 跳过。 */
 export function resolveTargetCategories(): string[] {
   return neodbTmdbConfig.categories.length > 0
     ? neodbTmdbConfig.categories
@@ -850,5 +900,5 @@ export function validateNeodbTmdbCredentials(): { ok: boolean; problems: string[
 }
 
 function neodbTokenConfigured(): boolean {
-  return Boolean(process.env.NEODB_API_TOKEN);
+  return Boolean(neodbConfig.token);
 }

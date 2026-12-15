@@ -48,6 +48,9 @@ const tmdb = got.extend({
     limit: 3,
     // GET only: replaying a write after a timeout could silently change a
     // rating the user set by hand. Failures are left to the next run instead.
+    // Keep the limit/statusCodes/backoff in sync with `neodb-shelf.ts` (same GET-only policy).
+    // 仅重试 GET：超时后重放写入会悄悄改掉用户手动评分，失败留给下一轮。limit/状态码/退避需与
+    // `neodb-shelf.ts` 保持同步。
     methods: ['GET'],
     statusCodes: [408, 429, 500, 502, 503, 504],
     errorCodes: ['ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN'],

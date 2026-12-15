@@ -71,11 +71,11 @@ export type BookProgressPlan = {
 };
 
 export function planBookProgress(
-  existing: BangumiCollection,
+  existing: Pick<BangumiCollection, 'ep_status' | 'vol_status'> | null,
   subject: BangumiSubject,
 ): BookProgressPlan {
-  const chapterKnown = (existing.ep_status ?? 0) > 0;
-  const volumeKnown = (existing.vol_status ?? 0) > 0;
+  const chapterKnown = (existing?.ep_status ?? 0) > 0;
+  const volumeKnown = (existing?.vol_status ?? 0) > 0;
   if (!chapterKnown && !volumeKnown) {
     return { skip: true, reason: 'both-unknown' };
   }
@@ -88,8 +88,8 @@ export function planBookProgress(
     return { skip: true, reason: 'no-totals' };
   }
 
-  const epDone = epStatus == null || (existing.ep_status ?? 0) >= epStatus;
-  const volDone = volStatus == null || (existing.vol_status ?? 0) >= volStatus;
+  const epDone = epStatus == null || (existing?.ep_status ?? 0) >= epStatus;
+  const volDone = volStatus == null || (existing?.vol_status ?? 0) >= volStatus;
   if (epDone && volDone) {
     return { skip: true, reason: 'nothing-to-write' };
   }

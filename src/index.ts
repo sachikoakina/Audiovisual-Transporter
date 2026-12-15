@@ -40,7 +40,6 @@ import runNeodbToTmdb from './paths/neodb-to-tmdb';
 import { ItemStatus, newPathReport, pathHasFailed, type PathReport } from './types';
 import {
   describeSyncConfig,
-  envEnabled,
   needsDoubanRss,
   neodbTmdbConfig,
   syncConfig,
@@ -118,12 +117,11 @@ async function main(): Promise<void> {
   }
 
   if (syncConfig.bangumiNeodb) {
-    // Read through `envEnabled` like every other switch, so `'true'` / `'yes'` / `'on'` work too.
-    // Previously this compared against the literal `'1'`, which made BANGUMI_NEODB_FULL_SYNC=1 the only
-    // accepted spelling and quietly ignored the others.
-    // 与其他所有开关一样走 `envEnabled`，因此 `'true'` / `'yes'` / `'on'` 同样生效。原先这里是
-    // 与字面量 `'1'` 比较，导致只有 `BANGUMI_NEODB_FULL_SYNC=1` 这一种写法有效，其余写法被静默忽略。
-    const bangumiNeodbFullSync = envEnabled('BANGUMI_NEODB_FULL_SYNC', false);
+    // The full-sync switch is parsed centrally in sync-config (envEnabled semantics: `1` / `true` /
+    // `yes` / `on` all enable it), so index.ts does not read the environment itself.
+    // 全量开关在 sync-config 中集中解析（`envEnabled` 语义：`1` / `true` / `yes` / `on` 均可开启），
+    // index.ts 不再自行读取环境变量。
+    const bangumiNeodbFullSync = syncConfig.bangumiNeodbFullSync;
     // Wrapped like ⑤ below: without this try, an uncaught throw from ④ would fall through to
     // `main().catch` — no `PathReport`, no closing summary, and the review-queue run would lose
     // this run's summary context entirely.

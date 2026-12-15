@@ -204,6 +204,13 @@ describe('⑤ BangumiExtLinker mapping level', () => {
     expect(searchTmdb).not.toHaveBeenCalled();
     expect(report.written).toBe(1);
     expect(report.unresolved).toBe(0);
+    expect(report.writtenItems).toHaveLength(1);
+    expect(report.writtenItems[0]).toMatchObject({
+      title: '葬送的芙莉莲',
+      sourceUrl: 'https://neodb.social/tv/u1',
+      targetUrl: 'https://www.themoviedb.org/tv/209867',
+      category: 'tv',
+    });
     expect(upsertReviewEntry).not.toHaveBeenCalled();
   });
 

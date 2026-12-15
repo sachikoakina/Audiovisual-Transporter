@@ -100,6 +100,35 @@ describe('findDoubanLinkedTwinByTitle', () => {
     expect(twin).toBeNull();
   });
 
+  it('treats bangumi.tv external links like bgm.tv when checking id conflicts', async () => {
+    neodbClient.mockImplementation(() => ({
+      json: async () => ({
+        data: [
+          item({
+            uuid: 'book-twin',
+            category: 'book',
+            external_resources: [
+              { url: 'https://bgm.tv/subject/200' },
+              { url: 'https://book.douban.com/subject/1/' },
+            ],
+          }),
+        ],
+      }),
+    }));
+
+    const twin = await findDoubanLinkedTwinByTitle(
+      item({
+        uuid: 'book-uuid',
+        category: 'book',
+        external_resources: [{ url: 'https://bangumi.tv/subject/100' }],
+      }),
+      ['Same Title'],
+      'book',
+    );
+
+    expect(twin).toBeNull();
+  });
+
   it('falls back to the direct item when title twins are ambiguous', async () => {
     const direct = item({ uuid: 'direct', category: 'movie' });
     neodbClient.mockImplementation((path: string) => {

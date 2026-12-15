@@ -61,7 +61,11 @@ jobs:
     # 否则一次卡住的网络调用会烧掉默认的 360 分钟额度。常规运行已受
     # NEODB_REQUEST_DELAY_MS / TMDB_REQUEST_DELAY_MS 节流，并由 SYNC_MAX_ITEMS / NEODB_MAX_PAGES
     # 封顶，一小时足够宽裕。全量导入没有这些上限，速度约 0.6–1.0 秒/条，因此手动全量单独给预算。
-    timeout-minutes: ${{ (inputs.neodb_tmdb_full_sync || inputs.bangumi_neodb_full_sync) && 180 || 60 }}
+    # Full-sync detection mirrors the `envEnabled` truthy set for both the per-run inputs and the
+    # Variables fallbacks, so setting a Variables value alone also gets the larger timeout.
+    # 全量判定与 `envEnabled` 的真值集合一致，同时覆盖本次输入与 Variables 兜底；只设置
+    # Variables 时同样能获得更大的超时预算。
+    timeout-minutes: ${{ (inputs.neodb_tmdb_full_sync || inputs.bangumi_neodb_full_sync || vars.NEODB_TMDB_FULL_SYNC == '1' || vars.NEODB_TMDB_FULL_SYNC == 'true' || vars.NEODB_TMDB_FULL_SYNC == 'yes' || vars.NEODB_TMDB_FULL_SYNC == 'on' || vars.BANGUMI_NEODB_FULL_SYNC == '1' || vars.BANGUMI_NEODB_FULL_SYNC == 'true' || vars.BANGUMI_NEODB_FULL_SYNC == 'yes' || vars.BANGUMI_NEODB_FULL_SYNC == 'on') && 180 || 60 }}
 
     strategy:
       matrix:
@@ -147,8 +151,9 @@ jobs:
       NEODB_TMDB_FULL_SYNC: ${{ inputs.neodb_tmdb_full_sync && '1' || vars.NEODB_TMDB_FULL_SYNC || '0' }}
       SYNC_NEODB_TMDB_RATING: ${{ vars.SYNC_NEODB_TMDB_RATING || 'tmdb_prefer' }}
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-      # Writes need a v3 session id or a user-scoped v4 token. A v4 *read*
-      # token (scopes: api_read) authenticates reads but fails every write.
+      # Writes need a v3 session id or a user-scoped v4 token. Token scopes are not
+      # inspected by the client: writes succeed when TMDB accepts the credential.
+      # 写入需要 v3 session id 或用户级 v4 token；客户端不检查 scope，TMDB 接受该凭据即可写入。
       TMDB_SESSION_ID: ${{ secrets.TMDB_SESSION_ID }}
       TMDB_ACCESS_TOKEN: ${{ secrets.TMDB_ACCESS_TOKEN }}
       TMDB_ACCOUNT_ID: ${{ vars.TMDB_ACCOUNT_ID || '' }}
@@ -209,7 +214,7 @@ jobs:
       # 键带 run id，因为缓存条目不可变；下面的前缀让最新那份被恢复。只有全量参与：常规运行必须
       # 从头部开始。
       - name: Restore the full-sync cursor
-        if: inputs.bangumi_neodb_full_sync
+        if: inputs.bangumi_neodb_full_sync || vars.BANGUMI_NEODB_FULL_SYNC == '1' || vars.BANGUMI_NEODB_FULL_SYNC == 'true' || vars.BANGUMI_NEODB_FULL_SYNC == 'yes' || vars.BANGUMI_NEODB_FULL_SYNC == 'on'
         uses: actions/cache/restore@v4
         with:
           path: .cache/bangumi-neodb-full-sync.json
@@ -245,7 +250,7 @@ jobs:
       # 对照自己的日志解析，而不必再从控制台文本里重推一遍。与摘要同一条 `always()`：失败的那一轮
       # 才是最值得读的。
       - name: Save the full-sync cursor
-        if: always() && inputs.bangumi_neodb_full_sync
+        if: always() && (inputs.bangumi_neodb_full_sync || vars.BANGUMI_NEODB_FULL_SYNC == '1' || vars.BANGUMI_NEODB_FULL_SYNC == 'true' || vars.BANGUMI_NEODB_FULL_SYNC == 'yes' || vars.BANGUMI_NEODB_FULL_SYNC == 'on')
         uses: actions/cache/save@v4
         with:
           path: .cache/bangumi-neodb-full-sync.json

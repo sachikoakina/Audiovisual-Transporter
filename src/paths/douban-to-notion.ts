@@ -1,6 +1,5 @@
 import { consola } from 'consola';
 import dayjs from 'dayjs';
-import dotenv from 'dotenv';
 import { type CreatePageParameters } from '@notionhq/client/build/src/api-endpoints';
 import scrapeDoubanSubjectPage from '../clients/douban-subject-page';
 import { notion } from '../clients/notion';
@@ -25,6 +24,7 @@ import {
 import {
   filterDoubanFeedsByCategory,
   getDataSourceId,
+  notionConfig,
   syncConfig,
 } from '../sync-config';
 import { normalizeReviewCategory, normalizeReviewShelf } from '../rules/review-vocab';
@@ -39,8 +39,6 @@ import { printPathSummary } from '../sync-report';
  * 因此这里用「推导」而不是手写断言。
  */
 type EmojiRequest = Extract<CreatePageParameters['icon'], { type?: 'emoji' }>['emoji'];
-
-dotenv.config();
 
 /**
  * Fixed pause between page creates. Notion's published limit is an average of ~3 requests per
@@ -76,12 +74,12 @@ export default async function syncDoubanToNotion(
   const report = newPathReport('Douban → Notion');
 
   // ① was the last path with no credential gate at all: `clients/notion.ts` builds the SDK client
-  // with `auth: process.env.NOTION_TOKEN`, so without a token every page create failed one item at
-  // a time and the run looked like a data problem. Say it once, and say it before any request.
-  // ① 是最后一条完全没有凭据闸门的链路：`clients/notion.ts` 用 `auth: process.env.NOTION_TOKEN`
+  // with `auth: notionConfig.token`, so without a token every page create failed one item at a
+  // time and the run looked like a data problem. Say it once, and say it before any request.
+  // ① 是最后一条完全没有凭据闸门的链路：`clients/notion.ts` 用 `auth: notionConfig.token`
   // 构造 SDK 客户端，没配 token 时每一页都会逐条失败，读起来像是数据问题。只声明一次，且在
   // 任何请求之前。
-  if (!process.env.NOTION_TOKEN) {
+  if (!notionConfig.token) {
     consola.warn('Douban → Notion needs NOTION_TOKEN; skip.');
     report.aborted = true;
     printPathSummary(report);

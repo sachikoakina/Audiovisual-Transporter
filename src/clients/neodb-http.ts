@@ -23,16 +23,13 @@
  *   - `neodbShelfClient`（定义在 `neodb-shelf.ts`）—— 书架列表端点（`/api/me/shelf/{type}`），
  *     带显式超时与仅 GET 的重试。
  */
-import dotenv from 'dotenv';
 import got, { HTTPError } from 'got';
 import { consola } from 'consola';
 import { sleep } from '../utils';
 import { neodbConfig } from '../sync-config';
 
-dotenv.config();
-
 /** NeoDB API token. `undefined` disables every authenticated call. / NeoDB API 令牌；为 `undefined` 时所有需鉴权的调用都会被跳过。 */
-export const neodbToken = process.env.NEODB_API_TOKEN;
+export const neodbToken = neodbConfig.token;
 
 /**
  * Client for the per-item NeoDB endpoints, on the configured base URL.

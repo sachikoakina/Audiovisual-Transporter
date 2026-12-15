@@ -7,41 +7,29 @@
  * 分制换算**不在**这里：豆瓣 1–5 星 → 0–10 分位于 `rules/douban.ts`
  * （`doubanStarsToTenPoint`），因为那是豆瓣分制的事实，而不是 Bangumi 的。
  */
-import dotenv from 'dotenv';
 import got, { HTTPError } from 'got';
 import { consola } from 'consola';
 import type { BangumiCollectionType, BangumiSubjectType, ReadResult } from '../types';
 import { classifyReadFailure } from '../rules/read-result';
 import { normalizeTitleKey } from '../rules/tmdb-matching';
+import { bangumiSubjectYear } from '../rules/bangumi-year';
+import { bangumiConfig } from '../sync-config';
 import { sleep } from '../utils';
 
-dotenv.config();
+// Re-exported so existing callers importing the helper from the client keep working; the rule
+// itself lives in `rules/bangumi-year.ts` and is shared with the rules layer and review verifier.
+// re-export 保持既有从客户端导入的调用方可用；规则本体位于 `rules/bangumi-year.ts`，与规则层
+// 和复核器共用。
+export { bangumiSubjectYear };
 
 /** `BANGUMI_ACCESS_TOKEN`. `undefined` disables every authenticated call. / `BANGUMI_ACCESS_TOKEN`；为 `undefined` 时所有需鉴权的调用都会被跳过。 */
-export const bangumiToken = process.env.BANGUMI_ACCESS_TOKEN;
+export const bangumiToken = bangumiConfig.token;
 
 /** Page size for collection listing, clamped to Bangumi's accepted maximum of 50. / 收藏列表的分页大小，被约束在 Bangumi 接受的 50 以内。 */
-const rawCollectionLimit = process.env.BANGUMI_COLLECTION_LIMIT;
-// `Number('')` is 0 and `Number('abc')` is NaN; both used to reach Bangumi as `limit=1` or
-// `limit=NaN`. Anything unusable falls back to the default page size instead.
-// `Number('')` 是 0、`Number('abc')` 是 NaN；两者过去会以 `limit=1` 或 `limit=NaN` 发给 Bangumi。
-// 任何不可用的值都回落到默认页大小。
-const parsedCollectionLimit =
-  rawCollectionLimit === undefined || rawCollectionLimit.trim() === ''
-    ? 50
-    : Number(rawCollectionLimit);
-export const bangumiCollectionLimit = Number.isFinite(parsedCollectionLimit)
-  ? Math.floor(Math.min(Math.max(parsedCollectionLimit, 1), 50))
-  : 50;
+export const bangumiCollectionLimit = bangumiConfig.collectionLimit;
+
 /** Bangumi requires a descriptive UA. / Bangumi 要求带一个可识别的 UA。 */
-const bangumiUserAgent =
-  process.env.BANGUMI_USER_AGENT ||
-  // A descriptive UA with a real URL, which is what Bangumi asks for. The old default
-  // (`douban-backup/1.0 (…/bambooom/douban-backup)`) named a different project — and carried its
-  // typo — so a misbehaving request pointed at somebody else's repository.
-  // Bangumi 要求带可识别的 UA 与真实链接。旧默认值（`douban-backup/1.0 (…/bambooom/douban-backup)`）
-  // 写的是另一个项目，还带着那个项目的拼写错误 —— 出问题时指向的是别人的仓库。
-  'audiovisual-transporter/1.0 (+https://github.com/sachikoakina/Audiovisual-Transporter)';
+const bangumiUserAgent = bangumiConfig.userAgent;
 
 const BGM_API = 'https://api.bgm.tv';
 
@@ -471,32 +459,6 @@ export function exactBangumiCandidates(
     (s) =>
       (s.name != null && normalizeTitleKey(s.name) === normalized) ||
       (s.name_cn != null && normalizeTitleKey(s.name_cn) === normalized),
-  );
-}
-
-/** Parse a year out of `air_year` (number/string) or a `YYYY-MM-DD` / `YYYY` date string. / 从 `air_year` 或日期字符串中解析四位年份。 */
-function parseBangumiYear(raw: unknown): number | null {
-  if (typeof raw === 'number') {
-    return Number.isInteger(raw) && raw > 0 ? raw : null;
-  }
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const match = raw.trim().match(/^(\d{4})/);
-  return match ? Number(match[1]) : null;
-}
-
-/**
- * The release year a Bangumi subject can be dated by, or `null` when it carries none.
- * `air_year` wins because it is already a year; `air_date` / `date` are the two date spellings.
- * 用来给 Bangumi 条目定年的年份；没有则返回 `null`。`air_year` 本身就是年份，优先取；
- * `air_date` / `date` 是两种日期写法。
- */
-export function bangumiSubjectYear(subject: BangumiSubject): number | null {
-  return (
-    parseBangumiYear(subject.air_year) ??
-    parseBangumiYear(subject.air_date) ??
-    parseBangumiYear(subject.date)
   );
 }
 

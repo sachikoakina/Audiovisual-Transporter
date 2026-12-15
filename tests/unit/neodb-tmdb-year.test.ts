@@ -43,13 +43,9 @@ vi.mock('../../src/clients/neodb-http', async (importOriginal) => ({
 }));
 
 vi.mock('../../src/clients/neodb-shelf', () => ({
-  // Tests keep stubbing `fetchShelf` with a plain array (that was its old shape); the wrapper
-  // adapts it to the new `{ marks, truncated }` contract instead of rewriting every fixture.
-  // 测试仍以裸数组 stub `fetchShelf`（它的旧形状）；这里适配成新的 `{ marks, truncated }`，
-  // 免得逐个改夹具。
-  // The path now consumes pages through a visitor. Tests keep stubbing `fetchShelf` with a plain
-  // array and this adapter hands that array to the visitor once.
-  // 链路现在通过访问者逐页消费。测试仍以裸数组 stub `fetchShelf`，这里把数组交给访问者一次。
+  // Tests stub `fetchShelf` with a plain array and this adapter hands that array to the visitor
+  // once, matching the current `walkShelfPages` contract.
+  // 测试仍以裸数组 stub `fetchShelf`，这里把数组交给访问者一次，匹配当前 `walkShelfPages` 契约。
   walkShelfPages: async (
     shelf: string,
     category: string | undefined,

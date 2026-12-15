@@ -16,10 +16,10 @@
 
 /** Display order, and the complete set of groups the list may produce. / 展示顺序，也是名单可能产生的全部分组。 */
 const REVIEW_CATEGORIES = [
+  'book',
   'movie',
   'tv',
   'anime',
-  'book',
   'music',
   'game',
   'podcast',

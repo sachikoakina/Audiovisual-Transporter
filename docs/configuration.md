@@ -1,6 +1,6 @@
 # 配置说明
 
-本文按“总开关 → 共享豆瓣 → 五条链路 → 输出与待核对”组织。所有变量都可通过 `.env`、进程环境或 GitHub Actions Variables/Secrets 传入；代码默认值以 `src/sync-config.ts` 为准。
+本文按“总开关 → 共享豆瓣 → 五条链路 → 输出与待核对”组织。除工作流钉死的四个路径变量（`SYNC_SUMMARY_FILE`、`SYNC_REPORT_FILE`、`BANGUMI_NEODB_FULL_SYNC_STATE`、`NEODB_ITEM_YEAR_CACHE`）和仅在 `Sync review queue` 工作流读取的 `REVIEW_VERIFY_*` 外，所有变量都可通过 `.env`、进程环境或 GitHub Actions Variables/Secrets 传入；代码默认值以 `src/sync-config.ts` 为准。
 
 开关类变量接受 `1/true/on/yes` 为开启，`0/false/off/no` 为关闭（大小写不敏感）。未设置时使用下表的默认值。
 
@@ -181,7 +181,7 @@
 
 `source` 模式下，`SYNC_BANGUMI_NEODB_VISIBILITY` 不是所有条目的统一目标值；只有源端 `private` 缺失时才回退到目标现有值或该配置值。完整规则见 [五条同步链路](sync-paths.md) 的 ④《可见性》。
 
-④ 的同形态标题候选年份差与 ⑤ 共用 `SYNC_YEAR_TOLERANCE`（默认 `1`；设为 `0` 时只允许同年）。④ 的 `TVSeason ↔ movie` 跨形态候选固定严格同年，不受该变量放宽。
+③④⑤ 的标题匹配年份差共用 `SYNC_YEAR_TOLERANCE`（默认 `1`；设为 `0` 时只允许同年）。④ 的 `TVSeason ↔ movie` 跨形态候选固定严格同年，不受该变量放宽。
 
 `created_time` 按 `SYNC_BANGUMI_NEODB_MARK_TIME_POLICY` 处理：
 
@@ -220,7 +220,7 @@ NeoDB 侧（同 ②）：
 - 同轮同 uuid 冲突按 `direct > title-twin`、`complete > progress/wishlist > dropped` 裁决；
 - 评分/短评默认目标优先；
 - `SYNC_BANGUMI_NEODB_VISIBILITY_MODE=target`（默认）时，统一使用 `SYNC_BANGUMI_NEODB_VISIBILITY`；
-- `SYNC_BANGUMI_NEODB_VISIBILITY_MODE=source` 时，逐条跟随 Bangumi `private`：`true → 2`、`false → 0`；源端缺失时保留目标原值并告警；
+- `SYNC_BANGUMI_NEODB_VISIBILITY_MODE=source` 时，逐条跟随 Bangumi `private`：`true → 2`、`false → 0`；源端缺失时优先保留合法的目标原值，目标值也缺失/非法时回退 `SYNC_BANGUMI_NEODB_VISIBILITY` 并告警；
 - 可见性与现有 mark 不同会触发更新；缺失时视为目标值并告警；
 - 状态保护不影响可见性比较；②④ 同时写同一 uuid 时，④ 后执行决定最终可见性；
 - 进度只在类型兼容时写；
@@ -232,20 +232,20 @@ NeoDB 侧（同 ②）：
 
 ### 7.1 专属开关
 
-| 变量                     | 默认                           | 说明                                                       |
-| ------------------------ | ------------------------------ | ---------------------------------------------------------- |
-| `SYNC_NEODB_TMDB`        | `0`                            | 总开关；关闭时完整入口会报错退出                           |
-| `SYNC_SHELF_TYPES`       | 全部                           | 逗号分隔：`wishlist,progress,complete,dropped`             |
-| `SYNC_CATEGORIES`        | `movie,tv`                     | 只允许 movie/tv                                            |
-| `SYNC_DRY_RUN`           | `0`                            | 只打印计划，不写 TMDB                                      |
-| `SYNC_MAX_ITEMS`         | `50`                           | 每个书架×分类最多处理条数；`0` 会回落 50                   |
-| `SYNC_NEODB_TMDB_RATING` | `tmdb_prefer`                  | `tmdb_prefer` 保留 TMDB 非 0 评分；`overwrite` 用 NeoDB 分 |
-| `SYNC_YEAR_TOLERANCE`    | `1`                            | 标题搜索允许的年份差                                       |
-| `NEODB_TMDB_FULL_SYNC`   | `0`                            | 取消 `SYNC_MAX_ITEMS`/`NEODB_MAX_PAGES`，关闭增量          |
-| `SYNC_INCREMENTAL`       | `1`                            | 跳过已同步指纹                                             |
-| `SYNC_STATE_FILE`        | `.cache/sync-state.json`       | ⑤ 增量状态                                                 |
-| `NEODB_ITEM_YEAR_CACHE`  | `.cache/neodb-item-years.json` | NeoDB 年份缓存                                             |
-| `NEODB_MAX_PAGES`        | `10`                           | 每个书架×分类最多翻页数；`0` 会回落 10                     |
+| 变量                     | 默认                           | 说明                                                              |
+| ------------------------ | ------------------------------ | ----------------------------------------------------------------- |
+| `SYNC_NEODB_TMDB`        | `0`                            | 总开关；关闭时完整入口会报错退出                                  |
+| `SYNC_SHELF_TYPES`       | 全部                           | 逗号分隔：`wishlist,progress,complete,dropped`                    |
+| `SYNC_CATEGORIES`        | `movie,tv`                     | 仅 movie/tv 可同步；其他 token 由链路按 `unmapped-category` 跳过  |
+| `SYNC_DRY_RUN`           | `0`                            | 只打印计划，不写 TMDB                                             |
+| `SYNC_MAX_ITEMS`         | `50`                           | 每个书架×分类最多处理条数；`0` 会回落 50                          |
+| `SYNC_NEODB_TMDB_RATING` | `tmdb_prefer`                  | `tmdb_prefer` 保留 TMDB 非 0 评分；`overwrite` 用 NeoDB 分        |
+| `SYNC_YEAR_TOLERANCE`    | `1`                            | 标题搜索允许的年份差                                              |
+| `NEODB_TMDB_FULL_SYNC`   | `0`                            | 取消 `SYNC_MAX_ITEMS`/`NEODB_MAX_PAGES`，关闭增量                 |
+| `SYNC_INCREMENTAL`       | `1`（CI 默认 `0`）             | 跳过已同步指纹；`scheduled-sync.yml` 因 runner 无持久缓存默认 `0` |
+| `SYNC_STATE_FILE`        | `.cache/sync-state.json`       | ⑤ 增量状态                                                        |
+| `NEODB_ITEM_YEAR_CACHE`  | `.cache/neodb-item-years.json` | NeoDB 年份缓存                                                    |
+| `NEODB_MAX_PAGES`        | `10`                           | 每个书架×分类最多翻页数；`0` 会回落 10                            |
 
 ### 7.2 TMDB 凭据与网络
 

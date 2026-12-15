@@ -241,8 +241,12 @@ export async function setNeodbProgress(
 // ───────────────────────────────────────────────────────────────────────────
 
 // Extends `neodbClient`, so the base URL is inherited from the one place that knows it; only the
-// retry/timeout policy is overridden here.
+// retry/timeout policy is overridden here. Keep this GET-only retry block in sync with `tmdb.ts`
+// (same limit/statusCodes/backoff); it is intentionally duplicated rather than extracted because
+// the two platform clients are kept independent.
 // 从 `neodbClient` 扩展而来，因此 base URL 继承自唯一了解它的地方；这里只覆盖重试/超时策略。
+// 本块仅重试 GET 的策略需与 `tmdb.ts` 保持同步（相同的 limit/状态码/退避）；刻意复制而不抽取
+// 公共模块，是为了让两个平台客户端彼此独立。
 const neodbShelfClient = neodbClient.extend({
   headers: { accept: 'application/json' },
   timeout: { request: 30000 },

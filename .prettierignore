@@ -1,9 +1,8 @@
 node_modules/
 package-lock.json
 
-# Sync artifacts (probe dumps, sync state, unmatched-entry review log)
+# Sync artifacts (sync state, unmatched-entry review log, probe dumps under .cache)
 .cache
-probe-output
 
 # env template has no parser
 .env.example

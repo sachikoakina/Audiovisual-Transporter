@@ -36,7 +36,7 @@ const VIA_RANK: Record<NeodbResolutionVia, number> = {
  * 1 想看、2 看过、3 在看、4 搁置、5 抛弃。`dropped` 刻意排在最低：它不能因为最后到达就静默覆盖
  * 看过/在看的标记。
  */
-const COLLECTION_RANK: Record<BangumiCollectionType, number> = {
+export const COLLECTION_RANK: Record<BangumiCollectionType, number> = {
   1: 1,
   2: 3,
   3: 2,

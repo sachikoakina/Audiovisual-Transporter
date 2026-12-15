@@ -162,7 +162,7 @@ flowchart TD
     C -->|否| D{"人工确认 TMDB 没有它？<br/>（tmdb-known-absent 名单）"}
     D -->|是| S3["skipped"]
     D -->|否| E["匹配：外链 → IMDb → 可选映射（Bangumi→TMDB）→ 标题 + 年份 → 去季号标题"]
-    E -->|未命中| U["unresolved（8 种细分原因）"]
+    E -->|未命中| U["unresolved（7 种）/ failed（1 种）"]
     E -->|命中| F["读 account_states：found / error"]
     F --> G["planTmdbWrites 逐字段 diff"]
     G -->|无差异| H["unchanged"]
@@ -173,17 +173,17 @@ flowchart TD
 
 - **状态**：Bangumi `1/2/3/4/5` 映射 NeoDB `wishlist/complete/progress/progress/dropped`；NeoDB `wishlist/progress/dropped` 都映射 TMDB watchlist。`complete` 有评分时写评分并移出 watchlist，无评分时只能加入 watchlist。
 - **进度**：仅 ④ 写入。Bangumi 动画/真人 → `episode`，书籍 → `chapter`，音乐 → `track`，游戏不写；零值不会清除已有进度，默认关闭。
-- **年份**：③ 先选年份完全相等的候选，只有无同年候选才使用 ±1 容差；④⑤ 的同形态标题匹配在双方年份可用时不超过 `SYNC_YEAR_TOLERANCE`，④ 的 TVSeason ↔ movie 跨形态候选固定严格同年。年份缺失不会退化成“只按标题写”。
+- **年份**：③ 先选年份完全相等的候选，只有无同年候选才使用容差；③④⑤ 的同形态标题匹配在双方年份可用时不超过 `SYNC_YEAR_TOLERANCE`（默认 1），④ 的 TVSeason ↔ movie 跨形态候选固定严格同年。年份缺失不会退化成“只按标题写”。
 - **映射**：③⑤ 可选启用 BangumiExtLinker 映射（`SYNC_BANGUMI_EXT_MAP=1`，默认关闭，仅覆盖 Bangumi 动画），只作为需本地校验的候选层；未命中、校验失败或下载失败均回退原有匹配。
 - **配额**：⑤ 的 `SYNC_MAX_ITEMS`（默认 50）**按书架×分类独立计数**，`NEODB_MAX_PAGES`（默认 10）限制每个组合的分页；设为 `0` 不是「不限量」，而是回落默认。
 
 ### 读取三态
 
-目标端读取由 4 个读原语统一返回三态，分类规则只有一条：
+目标端读取由 6 个读取函数统一返回三态（Bangumi subject/collection/episodes/episode states、NeoDB mark、TMDB account states），分类规则只有一条：
 
 ```mermaid
 flowchart TD
-    A["读取目标端现状<br/>4 个读原语统一返回三态"] --> B{"HTTP 结果？"}
+    A["读取目标端现状<br/>6 个读取函数统一返回三态"] --> B{"HTTP 结果？"}
     B -->|2xx| C["found · 携带数据"]
     B -->|404| D{"该端点上 404 的含义？"}
     D -->|"「还没有标记」"| E["absent · 允许新建"]
@@ -303,8 +303,8 @@ npm run verify:all
 ```mermaid
 flowchart TD
     E["入口层<br/>index.ts + 2 个全量 cli"] --> P["编排层 paths/ ×5<br/>每链路返回 PathReport"]
-    P --> C["客户端层 clients/ ×10<br/>HTTP · 鉴权 · 重试 · 节流"]
-    P --> R["规则层 rules/ ×17<br/>纯函数 · 零 I/O 零 env"]
+    P --> C["客户端层 clients/ ×11<br/>HTTP · 鉴权 · 重试 · 节流"]
+    P --> R["规则层 rules/ ×18<br/>纯函数 · 零 I/O 零 env"]
     C --> R
     P --> G["read-guards<br/>三态 → 值或异常"]
 ```

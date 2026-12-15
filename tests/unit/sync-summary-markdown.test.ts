@@ -199,7 +199,7 @@ describe('renderSummaryMarkdown — 写入条目', () => {
     const markdown = renderSummaryMarkdown([first], '1 path(s) ran, none failed');
 
     expect(markdown).toContain('<details>\n<summary><b>电影（1）</b></summary>\n\n');
-    expect(markdown).toContain('#### unresolved（3）');
+    expect(markdown).toContain('#### unresolved（1）');
     expect(markdown).toContain('<b>&nbsp;&nbsp;&nbsp;&nbsp;└ 未分类（1）</b>');
     expect(markdown.indexOf('<summary><b>书籍（1）')).toBeLessThan(
       markdown.indexOf('<summary><b>电影（1）'),
@@ -306,6 +306,26 @@ describe('renderSummaryMarkdown — 写入条目', () => {
     expect(markdown).toContain('#### failed（1）');
     expect(markdown).toContain('#### skipped（1）');
     expect(markdown).not.toContain('<details open>');
+  });
+
+  it('明细条目少于报表计数时在路径级提示一次覆盖度', () => {
+    const first = reports()[0]!;
+    first.unresolved = 5;
+    first.unresolvedItems.push({
+      title: '只列出一条',
+      url: 'https://movie.douban.com/subject/8/',
+      reason: 'no-match',
+      category: 'movie',
+      shelf: 'complete',
+    });
+
+    const markdown = renderSummaryMarkdown([first], '1 path(s) ran, none failed');
+
+    expect(markdown).toContain('#### unresolved（1）');
+    expect(markdown).toContain(
+      '_unresolved detail covers 1 of 5; the table above is authoritative._',
+    );
+    expect(markdown.match(/detail covers/g)).toHaveLength(1);
   });
 
   it('没有成功写入时不生成空区块', () => {

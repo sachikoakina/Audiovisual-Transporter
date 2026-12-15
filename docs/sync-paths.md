@@ -256,7 +256,7 @@ SYNC_DOUBAN_NEODB_COMMENT=overwrite:
    书籍会依次尝试 `display_title`、`title`、`localized_title[].text` 和豆瓣标题，去重后搜索；其他分类仍使用第一个非空标题。
 
 5. **精确标题比较**
-   - 候选的 `name` / `name_cn` 经 `trim().toLowerCase()` 后，必须与搜索标题完全相等；
+   - 候选的 `name` / `name_cn` 经 `normalizeTitleKey`（`trim()`、转小写并去除全部空白）后，必须与搜索标题完全相等；
    - 不做模糊匹配或包含匹配。
 
 6. **书籍多候选裁决**
@@ -268,7 +268,7 @@ SYNC_DOUBAN_NEODB_COMMENT=overwrite:
 
 7. **动画/真人年份过滤**
    - 只对 `subject_type` 2/6 生效；
-   - 先选年份完全相等的候选；只有没有同年候选时才使用 `BANGUMI_YEAR_TOLERANCE`（默认 1）；
+   - 先选年份完全相等的候选；只有没有同年候选时才使用 `SYNC_YEAR_TOLERANCE`（默认 1）；
    - 同年或同差值候选多于一个时，按 NeoDB 类型与 Bangumi `platform`（TV / 电影）裁决；
    - 仍无法唯一确定时记 `ambiguous`，不写 Bangumi；
    - 唯一缺年份的精确同名候选保留兼容路径；多个缺年份候选不猜。
@@ -364,7 +364,7 @@ Bangumi 已有 `4`（搁置）或 `5`（抛弃）时，豆瓣无法表达，保�
 
 ### 更新时间
 
-③ 的写请求只发送 `type`、`rate`、`comment`、`private`，不发送时间字段：
+③ 的写请求默认只发送 `type`、`rate`、`comment`、`private`（开启书籍进度且可规划时追加 `ep_status`/`vol_status`），不发送时间字段：
 
 - 本轮实际发出写请求时，Bangumi 服务端把 `updated_at` 设为该次请求的处理时间；
 - 本轮 `unchanged`、不发请求时，`updated_at` 不变；
@@ -404,7 +404,7 @@ Bangumi 已有 `4`（搁置）或 `5`（抛弃）时，豆瓣无法表达，保�
   - 本轮 `unchanged`、不发请求时，`updated_at` 不变；
 - 书籍的进度通过在 `ep_status` / `vol_status` 写入；
 - 电影和 TV 的进度在 `SYNC_DOUBAN_BANGUMI_EPISODES=1` 时通过分集收藏接口写入；
-- 不处理 OP/ED；
+- 默认不处理 OP/ED；`SYNC_DOUBAN_BANGUMI_INCLUDE_OP_ED=1` 时纳入 TV/动画/真人的 OP/ED；电影永不纳入；
 - 不删除收藏。
 
 ---
@@ -612,7 +612,7 @@ SYNC_BANGUMI_NEODB_VISIBILITY=2
    - 身份置信度：`direct > title-twin`；
    - 同置信度看状态：`complete > progress/wishlist > dropped`；
    - 仍相同则较小 `subject_id` 胜出；
-3. 落败者记 `skipped-duplicate`，不写。
+3. 落败者内部 outcome 记 `skipped-duplicate`，报表/名单 reason 为 `duplicate-target`，不写。
 
 ## 与 ② 同时写 NeoDB
 

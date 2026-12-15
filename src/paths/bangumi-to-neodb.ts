@@ -2,11 +2,10 @@
  * Path ④ — Bangumi collections → NeoDB.
  * 链路④ —— Bangumi 收藏 → NeoDB。
  *
- * This is the only path that walks pagination (`while (true)` bounded by the collection total),
- * and the only one that can be told to stop after a single page: without `bangumiNeodbFullSync` it breaks out
- * of the loop after the first page.
- * 这是唯一会遍历分页的链路（`while (true)`，以收藏总数为界），也是唯一可以「只跑一页」的链路：
- * 若 `bangumiNeodbFullSync` 为假，它在第一页之后就退出循环。
+ * This path walks Bangumi collections page by page (`while (true)`, bounded by the collection
+ * total); a regular run processes only the first page, while a full run continues with the cursor.
+ * 这条链路按页遍历 Bangumi 收藏（`while (true)`，以收藏总数为界）；常规运行只处理第一页，
+ * 全量运行才按游标继续翻页。
  *
  * 标记时间由 `SYNC_BANGUMI_NEODB_MARK_TIME_POLICY` 决定：新建用 Bangumi 时间；状态不变时
  * 保留目标时间，状态变化时用 Bangumi 时间覆盖。`initial-source` / `always-source` 可改变后续行为。
@@ -16,7 +15,6 @@
  * 解析 Bangumi URL 时优先选择带豆瓣外链的孪生条目，使标记落在与链路②（豆瓣 RSS → NeoDB）
  * 相同的 NeoDB uuid 上。
  */
-import dotenv from 'dotenv';
 import { consola } from 'consola';
 import {
   newPathReport,
@@ -40,6 +38,8 @@ import {
   listBangumiCollections,
   type BangumiCollection,
 } from '../clients/bangumi';
+import { bangumiSubjectYear } from '../rules/bangumi-year';
+import { COLLECTION_RANK } from '../rules/bangumi-target-conflict';
 import { absoluteNeodbUrl, neodbThrottle, neodbToken } from '../clients/neodb-http';
 import { resolveNeodbItemForBangumiUrlDetailed } from '../clients/neodb-catalog';
 import {
@@ -74,8 +74,6 @@ import {
 } from '../rules/review-vocab';
 import { printPathSummary } from '../sync-report';
 import { PathAbortedError, readOptionalOrThrow } from '../read-guards';
-
-dotenv.config();
 
 const LABEL = 'Bangumi → NeoDB';
 
@@ -226,6 +224,12 @@ export default async function syncBangumiToNeodb(
           `Bangumi collection page failed at offset ${offset}` +
             `${subjectType ? ` (subject_type=${subjectType})` : ''}; stopping this pass.`,
         );
+        // The walk did not reach its natural end. Keep the deliberate choice not to count this
+        // as `failed` (transient API errors should not turn CI red), but mark the report partial
+        // so summaries and review-queue coverage do not describe it as complete.
+        // 这一趟没有走到自然结束。保留「不直接计入 failed」的取舍（临时 API 错误不应让 CI 变红），
+        // 但把报告标为不完整，避免摘要与待核对名单覆盖把它描述成完整遍历。
+        report.truncated = true;
         break;
       }
 
@@ -249,8 +253,7 @@ export default async function syncBangumiToNeodb(
       // 先处理“看过”：两个 subject 认领同一 uuid 时，胜者先写、低状态者被跳过，而不是低状态
       // 先写、随后又被覆盖。
       const ordered = [...page.data].sort((a, b) => {
-        const rank = (c: BangumiCollection) =>
-          c.type === 2 ? 3 : c.type === 3 || c.type === 4 ? 2 : c.type === 1 ? 1 : 0;
+        const rank = (c: BangumiCollection) => COLLECTION_RANK[c.type] ?? 0;
         return rank(b) - rank(a) || a.subject_id - b.subject_id;
       });
       for (const collection of ordered) {
@@ -356,6 +359,14 @@ export default async function syncBangumiToNeodb(
       }
 
       if (!bangumiNeodbFullSync) {
+        // A regular run only processes the first page by design. If the pass still has more
+        // collections, mark it capped so the report and review-queue coverage do not treat it
+        // as a complete walk.
+        // 常规运行按设计只处理第一页。若这一趟仍有剩余收藏，标记 capped，避免报告与待核对名单
+        // 覆盖把它当成完整遍历。
+        if (offset + page.data.length < page.total) {
+          report.capped = true;
+        }
         break;
       }
 
@@ -470,25 +481,21 @@ async function syncCollectionToNeodb(
   const title = collectionTitle(collection);
   consola.info('Bangumi → NeoDB: ', itemLabel(title, url));
 
-  const yearFromSummary =
-    Number(collection.subject?.date?.slice(0, 4)) ||
-    Number(collection.subject?.air_date?.slice(0, 4)) ||
-    collection.subject?.air_year ||
-    undefined;
-  let expectedYear = yearFromSummary;
-  let yearSource = yearFromSummary ? 'summary' : 'missing';
+  const summaryYear = collection.subject
+    ? bangumiSubjectYear(collection.subject)
+    : null;
+  let expectedYear = summaryYear ?? undefined;
+  let yearSource = summaryYear ? 'summary' : 'missing';
   if (!expectedYear) {
     if (!yearCache.has(collection.subject_id)) {
       const subject = readOptionalOrThrow(
         await getBangumiSubject(collection.subject_id),
         'Bangumi subject year',
       );
-      const fullYear =
-        Number(subject?.date?.slice(0, 4)) ||
-        Number(subject?.air_date?.slice(0, 4)) ||
-        subject?.air_year ||
-        undefined;
-      yearCache.set(collection.subject_id, fullYear);
+      yearCache.set(
+        collection.subject_id,
+        (subject ? bangumiSubjectYear(subject) : null) ?? undefined,
+      );
     }
     expectedYear = yearCache.get(collection.subject_id);
     yearSource = expectedYear ? 'full-subject' : 'missing';
@@ -739,6 +746,12 @@ async function syncProgressToNeodb(
     return false;
   }
 
-  await setNeodbProgress(neodbItem, progress);
+  if (!(await setNeodbProgress(neodbItem, progress))) {
+    // Progress failing must not be reported as a successful write: the mark may already be
+    // written, but the item as a whole is still incomplete and has to surface as failed so the
+    // next run retries it.
+    // 进度写入失败不能被当成写入成功：标记可能已写，但条目整体仍不完整，必须计入 failed 让下一轮重试。
+    throw new Error('NeoDB rejected the progress update');
+  }
   return true;
 }
