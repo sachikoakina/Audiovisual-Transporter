@@ -343,6 +343,7 @@ export async function getTmdbById(
       mediaType,
       id: data.id,
       title: data.title ?? data.name,
+      originalTitle: data.original_title ?? data.original_name,
       year: tmdbResultYear(data),
     };
   } catch (error) {

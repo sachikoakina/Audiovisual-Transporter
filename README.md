@@ -73,13 +73,13 @@ flowchart LR
     P5 --> T[("TMDB")]
 ```
 
-| #   | 链路               | 匹配方式（简）                                                                | 写入                             |
-| --- | ------------------ | ----------------------------------------------------------------------------- | -------------------------------- |
-| ①   | 豆瓣 RSS → Notion  | 按豆瓣条目链接查重                                                            | 新建页面，仅提交目标数据源已有列 |
-| ②   | 豆瓣 RSS → NeoDB   | 豆瓣条目 URL 解析 NeoDB 目录                                                  | 书架状态、评分、短评             |
-| ③   | 豆瓣 RSS → Bangumi | NeoDB 的 Bangumi 外链优先；否则按分类精确标题，年份完全相同优先，否则使用容差 | 收藏状态、评分、短评             |
-| ④   | Bangumi → NeoDB    | Bangumi URL 直链 → 已含豆瓣外链直接使用；否则精确标题候选                     | 状态、评分、短评；可选进度       |
-| ⑤   | NeoDB → TMDB       | TMDB 外链 → IMDb → 精确标题+必需年份 → TV 季父剧标题                          | TMDB 评分、watchlist             |
+| #   | 链路               | 匹配方式（简）                                                                                               | 写入                             |
+| --- | ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| ①   | 豆瓣 RSS → Notion  | 按豆瓣条目链接查重                                                                                           | 新建页面，仅提交目标数据源已有列 |
+| ②   | 豆瓣 RSS → NeoDB   | 豆瓣条目 URL 解析 NeoDB 目录                                                                                 | 书架状态、评分、短评             |
+| ③   | 豆瓣 RSS → Bangumi | NeoDB 的 Bangumi 外链优先；可选映射（豆瓣 id → Bangumi）；否则按分类精确标题，年份完全相同优先，否则使用容差 | 收藏状态、评分、短评             |
+| ④   | Bangumi → NeoDB    | Bangumi URL 直链 → 已含豆瓣外链直接使用；否则精确标题候选                                                    | 状态、评分、短评；可选进度       |
+| ⑤   | NeoDB → TMDB       | TMDB 外链 → IMDb → 可选映射（Bangumi → TMDB）→ 精确标题+必需年份 → TV 季父剧标题                             | TMDB 评分、watchlist             |
 
 豆瓣 RSS 只抓一次，①②③复用同一份归一化结果；④⑤分别读取自己的平台书架。
 
@@ -120,7 +120,9 @@ flowchart TD
     B -->|是| C["直接取 subject id"]
     B -->|否| D{"话剧？"}
     D -->|是| U["unresolved"]
-    D -->|否| E["标题搜索（限定类型）<br/>→ 精确同名 → 年份相等优先 → 容差内最小差值"]
+    D -->|否| M{"可选映射命中且校验通过？"}
+    M -->|是| C
+    M -->|否| E["标题搜索（限定类型）<br/>→ 精确同名 → 年份相等优先 → 容差内最小差值"]
     E -->|未命中| U
     E -->|命中| F["读现有收藏：found / absent / error"]
     F --> G["写计划：既有评分/短评优先<br/>private 按配置写入"]
@@ -159,7 +161,7 @@ flowchart TD
     C -->|是| S2["skipped · 零请求"]
     C -->|否| D{"人工确认 TMDB 没有它？<br/>（tmdb-known-absent 名单）"}
     D -->|是| S3["skipped"]
-    D -->|否| E["四级匹配：外链 → IMDb → 标题 + 年份 → 去季号标题"]
+    D -->|否| E["匹配：外链 → IMDb → 可选映射（Bangumi→TMDB）→ 标题 + 年份 → 去季号标题"]
     E -->|未命中| U["unresolved（8 种细分原因）"]
     E -->|命中| F["读 account_states：found / error"]
     F --> G["planTmdbWrites 逐字段 diff"]
@@ -172,6 +174,7 @@ flowchart TD
 - **状态**：Bangumi `1/2/3/4/5` 映射 NeoDB `wishlist/complete/progress/progress/dropped`；NeoDB `wishlist/progress/dropped` 都映射 TMDB watchlist。`complete` 有评分时写评分并移出 watchlist，无评分时只能加入 watchlist。
 - **进度**：仅 ④ 写入。Bangumi 动画/真人 → `episode`，书籍 → `chapter`，音乐 → `track`，游戏不写；零值不会清除已有进度，默认关闭。
 - **年份**：③ 先选年份完全相等的候选，只有无同年候选才使用 ±1 容差；④⑤ 的同形态标题匹配在双方年份可用时不超过 `SYNC_YEAR_TOLERANCE`，④ 的 TVSeason ↔ movie 跨形态候选固定严格同年。年份缺失不会退化成“只按标题写”。
+- **映射**：③⑤ 可选启用 BangumiExtLinker 映射（`SYNC_BANGUMI_EXT_MAP=1`，默认关闭，仅覆盖 Bangumi 动画），只作为需本地校验的候选层；未命中、校验失败或下载失败均回退原有匹配。
 - **配额**：⑤ 的 `SYNC_MAX_ITEMS`（默认 50）**按书架×分类独立计数**，`NEODB_MAX_PAGES`（默认 10）限制每个组合的分页；设为 `0` 不是「不限量」，而是回落默认。
 
 ### 读取三态

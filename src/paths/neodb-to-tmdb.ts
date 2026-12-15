@@ -45,6 +45,7 @@ import {
   reviewMetaSuffix,
 } from '../rules/review-vocab';
 import { pickExactTmdbMatch } from '../rules/tmdb-matching';
+import { parseTmdbRef, verifyExtMapTmdbRecord } from '../rules/bangumi-ext-map';
 import {
   neodbTmdbConfig,
   describeNeodbTmdbConfig,
@@ -56,7 +57,11 @@ import {
 } from '../sync-config';
 import { absoluteNeodbUrl, neodbThrottle } from '../clients/neodb-http';
 import { walkShelfPages, getNeodbMe, verifyNeodbToken } from '../clients/neodb-shelf';
-import { getNeodbItemDetail } from '../clients/neodb-catalog';
+import {
+  extractBangumiIdFromNeodb,
+  getNeodbItemDetail,
+} from '../clients/neodb-catalog';
+import { getBangumiExtMap } from '../clients/bangumi-ext-map';
 import {
   findTmdbByImdbId,
   getTmdbAccount,
@@ -868,9 +873,10 @@ const LINK_YEAR_WARN_DRIFT = 5;
  * NeoDB item → TMDB target, cheapest-exact first:
  *   1) the item's own TMDB link (external_resources) — exact, but only if it agrees with the category
  *   2) its IMDb id → /3/find                       — exact, zero false positives
- *   3) title + year → /3/search                    — strict exact-title comparison, year required
+ *   3) Bangumi link → BangumiExtLinker mapping    — third-party id mapping, verified before use
+ *   4) title + year → /3/search                    — strict exact-title comparison, year required
  *
- * Level 3 needs both sides of the comparison to exist. The NeoDB side is fetched here because the
+ * Level 4 needs both sides of the comparison to exist. The NeoDB side is fetched here because the
  * shelf payload never carries a year; when it still cannot be obtained the level is **skipped**, not
  * relaxed to "title only". That relaxation is what produced the known wrong writes: 297 of one
  * run's 338 title matches were Chinese aliases compared against a translated TMDB title with no
@@ -879,9 +885,10 @@ const LINK_YEAR_WARN_DRIFT = 5;
  * NeoDB 条目 → TMDB 目标，从最廉价且最精确的开始：
  *   1) 条目自带的 TMDB 外链（external_resources）—— 精确，但仅在它与分类一致时采信
  *   2) 它的 IMDb 号 → /3/find                     —— 精确，零误配
- *   3) 标题 + 年份 → /3/search                    —— 严格精确标题比对，年份必填
+ *   3) Bangumi 外链 → BangumiExtLinker 映射      —— 第三方 ID 映射，校验通过才采用
+ *   4) 标题 + 年份 → /3/search                    —— 严格精确标题比对，年份必填
  *
- * 第 3 级要求比较的两边都存在。NeoDB 这一边在这里现取，因为书架载荷从不带年份；仍然取不到时，
+ * 第 4 级要求比较的两边都存在。NeoDB 这一边在这里现取，因为书架载荷从不带年份；仍然取不到时，
  * 这一级**整级跳过**，而不是放宽成「只比标题」。那种放宽正是已知错写的来源：某轮 338 次标题命中
  * 里有 297 次是中文别名对上了一部译名相同的 TMDB 条目，而没有年份来拆开它们。
  */
@@ -933,6 +940,56 @@ async function resolveTmdbTarget(
     consola.warn(
       `IMDb ${imdbId} resolved to no ${mediaType} entry; falling through to title search.`,
     );
+  }
+
+  // BangumiExtLinker mapping: third-party evidence, so it is verified before use. Same media type
+  // only — unlike NeoDB's own TMDB link, a cross-type third-party mapping is skipped and the
+  // existing levels still run. Season numbers are informational; writes stay at series level.
+  // BangumiExtLinker 映射：第三方证据，使用前必须校验。仅接受同媒体类型 —— 与 NeoDB 自有 TMDB
+  // 外链不同，跨类型的第三方映射会被跳过并继续走原有匹配层。季号仅用于日志，写入仍是剧集级。
+  const bgmId = extractBangumiIdFromNeodb(item);
+  if (bgmId != null) {
+    const map = await getBangumiExtMap();
+    const record = map?.byBgmId.get(bgmId);
+    if (record?.tmdbId) {
+      const ref = parseTmdbRef(record.tmdbId);
+      if (!ref) {
+        consola.warn(
+          `Bangumi ext-map tmdb_id ignored for bgm/${bgmId}: unsupported format "${record.tmdbId}".`,
+        );
+      } else if (ref.mediaType !== mediaType) {
+        consola.warn(
+          `Bangumi ext-map type differs: bgm/${bgmId} maps to ${ref.mediaType}:${ref.id}, ` +
+            `item=${mediaType}; skipping the map and falling through.`,
+        );
+      } else {
+        const target = await getTmdbById(ref.mediaType, ref.id);
+        if (!target) {
+          consola.warn(
+            `Bangumi ext-map target fetch failed: ${ref.mediaType}:${ref.id} (bgm/${bgmId}); falling through.`,
+          );
+        } else {
+          const verdict = verifyExtMapTmdbRecord({
+            record,
+            target,
+            itemTitles: collectTitles(item),
+            tolerance: neodbTmdbConfig.yearTolerance,
+          });
+          if (verdict.ok) {
+            ctx.counters.matchedExtMap += 1;
+            const seasonSuffix = ref.season != null ? ` season=${ref.season}` : '';
+            consola.info(
+              `Matched via Bangumi ext-map: ${targetKey(target)} (bgm/${bgmId}${seasonSuffix})`,
+            );
+            return { target };
+          }
+          consola.warn(
+            `Bangumi ext-map candidate rejected: ${ref.mediaType}:${ref.id} (bgm/${bgmId}) ` +
+              `reason=${verdict.reason}; falling through.`,
+          );
+        }
+      }
+    }
   }
 
   const year = await resolveItemYear(item, ctx);
@@ -1117,6 +1174,7 @@ function printCounterBreakdown(ctx: SyncContext): void {
     skippedKnownAbsent: c.skippedKnownAbsent,
     matchedTmdbLink: c.matchedTmdbLink,
     matchedImdb: c.matchedImdb,
+    matchedExtMap: c.matchedExtMap,
     matchedSearch: c.matchedSearch,
     unmatched: c.unmatched,
     writtenRating: c.writtenRating,

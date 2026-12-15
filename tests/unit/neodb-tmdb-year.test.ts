@@ -66,7 +66,12 @@ vi.mock('../../src/clients/neodb-shelf', () => ({
 }));
 
 vi.mock('../../src/clients/neodb-catalog', () => ({
+  extractBangumiIdFromNeodb: () => null,
   getNeodbItemDetail: (...args: unknown[]) => getNeodbItemDetail(...args),
+}));
+
+vi.mock('../../src/clients/bangumi-ext-map', () => ({
+  getBangumiExtMap: async () => null,
 }));
 
 vi.mock('../../src/clients/tmdb', () => ({
@@ -115,6 +120,12 @@ vi.mock('../../src/sync-config', () => ({
     tmdb: { apiKey: 'k', baseUrl: '', language: 'zh-CN', requestDelayMs: 0 },
   },
   describeNeodbTmdbConfig: () => 'test-config',
+  bangumiExtMapConfig: {
+    enabled: false,
+    url: '',
+    file: '',
+    ttlHours: 168,
+  },
   resolveNeodbTmdbRunMode: (neodbTmdbFullSync: boolean) => ({
     neodbTmdbFullSync,
     maxItems: 200,

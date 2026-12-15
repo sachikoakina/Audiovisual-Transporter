@@ -59,6 +59,11 @@ import {
   type BangumiSubject,
 } from '../clients/bangumi';
 import { neodbThrottle } from '../clients/neodb-http';
+import { getBangumiExtMap } from '../clients/bangumi-ext-map';
+import {
+  evaluateExtMapBangumiCandidate,
+  extractDoubanIdFromUrl,
+} from '../rules/bangumi-ext-map';
 import { doubanStarsToTenPoint } from '../rules/douban';
 import { planBookProgress, planEpisodeProgress } from '../rules/bangumi-progress';
 import { pickBookByIsbn } from '../rules/bangumi-book-match';
@@ -110,7 +115,7 @@ type YearCache = {
   bangumiSubjects: Map<number, BangumiSubject | null>;
 };
 
-type MatchVia = 'link' | 'isbn' | 'title';
+type MatchVia = 'link' | 'ext-map' | 'isbn' | 'title';
 type ResolvedBangumiSubject = { id: number; via: MatchVia };
 
 /**
@@ -552,6 +557,18 @@ async function resolveBangumiSubjectId(
     return null;
   }
 
+  // BangumiExtLinker mapping (optional, off by default): Douban id → Bangumi subject id.
+  // Only the Movie category: the upstream map covers Bangumi anime entries only. A verified hit
+  // skips the title search; any miss or rejection falls through to the existing logic unchanged.
+  // BangumiExtLinker 映射（可选，默认关闭）：豆瓣 id → Bangumi subject id。仅 Movie 分类：
+  // 上游映射只覆盖 Bangumi 动画条目。校验通过则跳过标题搜索；未命中或校验失败原样回退既有逻辑。
+  if (item.category === ItemCategory.Movie) {
+    const mapped = await resolveBangumiViaExtMap(item, neodbItem, years);
+    if (mapped) {
+      return mapped;
+    }
+  }
+
   // Books need ISBN adjudication before the generic title path. The generic path intentionally
   // keeps its first-exact behaviour for anime/real; books must not silently pick an edition when
   // several exact-title candidates exist.
@@ -635,6 +652,99 @@ async function resolveBangumiSubjectId(
   }
 
   return null;
+}
+
+/**
+ * Try the optional BangumiExtLinker `douban_id → bgm_id` mapping before any title search.
+ * A mapped subject is fetched and verified (type + year/title evidence); any miss, read failure or
+ * rejection returns `null` so the caller continues with the unchanged title/ISBN logic.
+ *
+ * 在任何标题搜索之前尝试可选的 BangumiExtLinker `douban_id → bgm_id` 映射。映射到的条目会
+ * 被取回并校验（类型 + 年份/标题证据）；未命中、读取失败或校验拒绝都返回 `null`，调用方继续
+ * 执行原有的标题/ISBN 逻辑。
+ */
+async function resolveBangumiViaExtMap(
+  item: FeedItem,
+  neodbItem: NeodbItem | null,
+  years: YearCache,
+): Promise<ResolvedBangumiSubject | null> {
+  const doubanId = extractDoubanIdFromUrl(item.link);
+  if (!doubanId) {
+    return null;
+  }
+  const map = await getBangumiExtMap();
+  if (!map) {
+    return null;
+  }
+  const bgmId = map.byDoubanId.get(doubanId);
+  if (bgmId == null) {
+    return null;
+  }
+  const record = map.byBgmId.get(bgmId);
+  if (!record) {
+    return null;
+  }
+
+  const subject = await loadBangumiSubjectForExtMap(bgmId, years);
+  if (!subject) {
+    consola.warn(
+      'Bangumi ext-map candidate read failed; falling through to title search: ',
+      `subject/${bgmId} douban=${doubanId}`,
+    );
+    return null;
+  }
+
+  const verdict = evaluateExtMapBangumiCandidate({
+    record,
+    subject,
+    itemTitles: extMapItemTitles(item, neodbItem),
+    expectedYear: await resolveNeodbYear(neodbItem, years),
+    tolerance: BANGUMI_YEAR_TOLERANCE,
+    allowedTypes: CATEGORY_TO_BANGUMI_TYPES[item.category] ?? [],
+  });
+  if (verdict.ok) {
+    consola.info(
+      'Matched Bangumi via ext-map: ',
+      `subject/${subject.id} douban=${doubanId}`,
+    );
+    return { id: subject.id, via: 'ext-map' };
+  }
+  consola.warn(
+    'Bangumi ext-map candidate rejected: ',
+    `subject/${bgmId} douban=${doubanId} reason=${verdict.reason}`,
+  );
+  return null;
+}
+
+/** Titles an ext-map candidate may be corroborated against. / 用于佐证 ext-map 候选的标题集合。 */
+function extMapItemTitles(item: FeedItem, neodbItem: NeodbItem | null): string[] {
+  return [
+    item.title,
+    neodbItem?.display_title ?? '',
+    neodbItem?.title ?? '',
+    ...(neodbItem?.localized_title ?? []).map((title) => title.text ?? ''),
+  ].filter((title) => title.trim() !== '');
+}
+
+/**
+ * Full Bangumi subject for an ext-map candidate, cached for this run in the shared `YearCache`.
+ * A failed read is cached as `null` so one bad candidate does not turn into repeated requests.
+ *
+ * ext-map 候选的完整 Bangumi 条目，复用本轮共享的 `YearCache` 缓存。读取失败缓存为 `null`，
+ * 避免同一坏候选反复请求。
+ */
+async function loadBangumiSubjectForExtMap(
+  subjectId: number,
+  years: YearCache,
+): Promise<BangumiSubject | null> {
+  if (years.bangumiSubjects.has(subjectId)) {
+    return years.bangumiSubjects.get(subjectId) ?? null;
+  }
+  await bangumiThrottle();
+  const result = await getBangumiSubject(subjectId);
+  const value = result.status === 'found' ? result.value : null;
+  years.bangumiSubjects.set(subjectId, value);
+  return value;
 }
 
 /**

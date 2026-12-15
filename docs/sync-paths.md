@@ -208,6 +208,7 @@ SYNC_DOUBAN_NEODB_COMMENT=overwrite:
 ```text
 分类白名单过滤
   → 优先读 NeoDB 的 Bangumi 外链
+  → 可选：豆瓣 ID → Bangumi 映射（默认关闭，需校验）
   → 否则按分类搜索 Bangumi
   → 精确标题 + 年份匹配
   → 读取现有收藏
@@ -229,7 +230,14 @@ SYNC_DOUBAN_NEODB_COMMENT=overwrite:
    - NeoDB 条目带 Bangumi 外链时，直接采用该 subject id；
    - 不再进行标题搜索。
 
-3. **没有 Bangumi 外链时，按标题搜索**
+3. **BangumiExtLinker 映射（可选，默认关闭）**
+   - 仅当 `SYNC_BANGUMI_EXT_MAP=1` 且豆瓣分类为电影时生效（映射只覆盖 Bangumi 动画）；
+   - 从 `item.link` 提取豆瓣 id，查 `douban_id → bgm_id`；
+   - 取回 Bangumi 条目后校验：条目类型在分类允许范围内、双方年份已知时不超过容差、标题交集或年份容差内至少一项成立；
+   - 校验通过返回 `via=ext-map`；未命中、读取失败或校验失败继续下一步；
+   - 映射数据按需下载并缓存，失败只告警并回退，不影响链路结果。
+
+4. **没有 Bangumi 外链时，按标题搜索**
    - 第一轮关键词依次取：
      1. NeoDB `display_title`
      2. NeoDB `title`
@@ -247,38 +255,38 @@ SYNC_DOUBAN_NEODB_COMMENT=overwrite:
 
    书籍会依次尝试 `display_title`、`title`、`localized_title[].text` 和豆瓣标题，去重后搜索；其他分类仍使用第一个非空标题。
 
-4. **精确标题比较**
+5. **精确标题比较**
    - 候选的 `name` / `name_cn` 经 `trim().toLowerCase()` 后，必须与搜索标题完全相等；
    - 不做模糊匹配或包含匹配。
 
-5. **书籍多候选裁决**
+6. **书籍多候选裁决**
    - 唯一精确同名候选：沿用原有行为；
    - 多个精确同名候选：不再取第一个，改为比较归一化 ISBN（含 Bangumi `infobox` 与 `版本:*` 子项）；
    - 唯一 ISBN 命中：采用该候选；
    - 同一 ISBN 命中多个候选、源 ISBN 缺失、或没有 ISBN 命中：`unresolved`，不写入；
    - 书籍不使用年份硬过滤；年份不是书籍版次的可靠身份。
 
-6. **动画/真人年份过滤**
+7. **动画/真人年份过滤**
    - 只对 `subject_type` 2/6 生效；
    - 先选年份完全相等的候选；只有没有同年候选时才使用 `BANGUMI_YEAR_TOLERANCE`（默认 1）；
    - 同年或同差值候选多于一个时，按 NeoDB 类型与 Bangumi `platform`（TV / 电影）裁决；
    - 仍无法唯一确定时记 `ambiguous`，不写 Bangumi；
    - 唯一缺年份的精确同名候选保留兼容路径；多个缺年份候选不猜。
 
-7. **豆瓣标题回退**
+8. **豆瓣标题回退**
    - 第一轮关键词来自 NeoDB，且与豆瓣标题不同：
      1. 先在已有搜索结果中，用豆瓣标题再做一次精确比较；
      2. 仍无结果，才用豆瓣标题发起第二次搜索；
      3. 对第二次结果再次做精确标题 + 年份筛选。
 
-8. **目标认领**
+9. **目标认领**
    - 多个豆瓣条目命中同一个 Bangumi subject 时，只保留最强认领者；
-   - 身份：外链 > ISBN > 标题；
+   - 身份：外链 > ext-map > ISBN > 标题；
    - 状态：`complete` > `progress` / `wishlist` > `dropped`；
    - 落败者记 `skipped`，reason 为 `duplicate-bangumi-target`。
 
-9. **全部失败**
-   - `unresolved`，不猜、不跨类型、不按相似度写入。
+10. **全部失败**
+    - `unresolved`，不猜、不跨类型、不按相似度写入。
 
 ## 状态映射
 
@@ -633,7 +641,7 @@ SYNC_BANGUMI_NEODB_VISIBILITY=2
 ```text
 遍历 NeoDB 书架/分类
   → 只保留 movie/tv
-  → TMDB 外链 → IMDb → 精确标题+年份 → 季父剧
+  → TMDB 外链 → IMDb → Bangumi 映射（可选）→ 精确标题+年份 → 季父剧
   → 读取 TMDB account states
   → 按字段 diff 写 watchlist/评分
 ```
@@ -643,10 +651,15 @@ SYNC_BANGUMI_NEODB_VISIBILITY=2
 ```text
 NeoDB TMDB 外链（类型不一致仅告警，仍采用）
   → IMDb（只接受同 movie/tv）
+  → Bangumi 外链 → BangumiExtLinker 映射（可选，同类型且校验通过才采用）
   → 精确标题 + 必需年份（默认 ±1 年）
   → TV 季：去季号父剧标题 + 年份
 ```
 
+- Bangumi 映射仅在 `SYNC_BANGUMI_EXT_MAP=1` 且条目带 Bangumi 外链时尝试；映射只覆盖 Bangumi 动画条目；
+- 映射候选需通过校验：映射记录的 Bangumi 标题与 NeoDB 条目标题有交集，且记录日期年份与 TMDB 条目年份都在容差内；
+- 映射类型与 NeoDB 条目媒体类型不一致、目标拉取失败或校验失败时告警并回退下一级；命中后直接定位剧集级 TMDB 条目（季/集号仅日志），跳过取年份与标题搜索；
+- 不新增未匹配原因，映射失败最终仍由现有 reason 表达；
 - 不按相似标题猜测；
 - 标题必须精确一致；搜索候选会去掉尾部 `(英)` / `[日]` 等语言标记；
 - 缺年份 → 停止标题搜索，记 `no-neodb-year`；

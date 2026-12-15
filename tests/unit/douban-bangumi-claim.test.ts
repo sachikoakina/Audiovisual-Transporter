@@ -51,4 +51,15 @@ describe('shouldSkipDoubanClaim', () => {
 
     expect(shouldSkipDoubanClaim(incumbent, incoming)).toBe(false);
   });
+
+  it('ranks ext-map between link and isbn', () => {
+    const link = claim({ via: 'link', status: 'wishlist', sourceId: 'a' });
+    const extMap = claim({ via: 'ext-map', status: 'complete', sourceId: 'b' });
+    const isbn = claim({ via: 'isbn', status: 'complete', sourceId: 'c' });
+
+    expect(shouldSkipDoubanClaim(link, extMap)).toBe(true);
+    expect(shouldSkipDoubanClaim(extMap, link)).toBe(false);
+    expect(shouldSkipDoubanClaim(extMap, isbn)).toBe(true);
+    expect(shouldSkipDoubanClaim(isbn, extMap)).toBe(false);
+  });
 });

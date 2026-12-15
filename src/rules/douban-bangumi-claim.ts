@@ -6,17 +6,17 @@
  * `complete` entry can be downgraded by a later `wishlist`/`progress` entry. This rule keeps one
  * claim per subject for the current run:
  *
- * - identity confidence: link > ISBN > title;
+ * - identity confidence: link > ext-map > ISBN > title;
  * - status strength: complete > progress/wishlist > dropped;
  * - stable tie-break: smaller source URL wins.
  *
  * ③ 同一条目可能被多个豆瓣 feed 条目命中（不同版次、重复目录或同名碰撞）。若各自写入，最后
  * 一条会覆盖前一条，「看过」可能被「想看/在看」降级。本规则在同一轮内按目标去重：外链 >
- * ISBN > 标题；complete > progress/wishlist > dropped；仍相同则较小 source URL 胜出。
+ * ext-map > ISBN > 标题；complete > progress/wishlist > dropped；仍相同则较小 source URL 胜出。
  */
 import type { ItemStatus } from '../types';
 
-export type DoubanClaimVia = 'link' | 'isbn' | 'title';
+export type DoubanClaimVia = 'link' | 'ext-map' | 'isbn' | 'title';
 
 export type DoubanTargetClaim = {
   subjectId: number;
@@ -26,7 +26,8 @@ export type DoubanTargetClaim = {
 };
 
 const VIA_RANK: Record<DoubanClaimVia, number> = {
-  link: 3,
+  link: 4,
+  'ext-map': 3,
   isbn: 2,
   title: 1,
 };

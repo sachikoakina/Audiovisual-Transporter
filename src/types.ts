@@ -309,6 +309,14 @@ export type TmdbTarget = {
    * 年代的实体」—— 那一级唯一还能做的检查，因为外链是用户自己的选择，不该被程序静默推翻。
    */
   year?: number;
+  /**
+   * Original-language title when the lookup response carries one (`original_title` /
+   * `original_name`). Optional and diagnostic: title verification across localisations is
+   * unreliable, so matching rules do not require it.
+   * 响应携带的原标题（`original_title` / `original_name`）。可选、仅作诊断：跨语言标题校验
+   * 不可靠，匹配规则不依赖它。
+   */
+  originalTitle?: string;
 };
 
 /**
@@ -379,6 +387,7 @@ export type SyncCounters = {
   skippedKnownAbsent: number;
   matchedTmdbLink: number;
   matchedImdb: number;
+  matchedExtMap: number;
   matchedSearch: number;
   unmatched: number;
   /**
@@ -412,6 +421,7 @@ export function newSyncCounters(): SyncCounters {
     skippedKnownAbsent: 0,
     matchedTmdbLink: 0,
     matchedImdb: 0,
+    matchedExtMap: 0,
     matchedSearch: 0,
     unmatched: 0,
     writtenWatchlist: 0,

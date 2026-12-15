@@ -75,7 +75,7 @@ const MAX_STATE_ENTRIES = 20000;
  * 绝不会留下写了一半的文件。而 `writeFileSync` 会先截断，它允许的失败形态是一个被截断的 JSON
  * 文件，下一次运行会把它读成「没有状态」，于是静默地重新同步所有内容。
  */
-function writeJsonAtomic(file: string, value: unknown): void {
+export function writeJsonAtomic(file: string, value: unknown): void {
   const dir = path.dirname(path.resolve(file));
   fs.mkdirSync(dir, { recursive: true });
   // Same directory as the target, so the rename cannot cross a filesystem boundary.

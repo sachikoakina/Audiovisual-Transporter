@@ -27,6 +27,20 @@
 - 两个 full 开关是“本次运行”语义，不应长期写入 `.env`；
 - `SYNC_MAX_ITEMS=0`、`NEODB_MAX_PAGES=0` 不是“无限”，低于最小值会回落到默认值。
 
+### 共享可选：BangumiExtLinker 映射（③⑤）
+
+| 变量                        | 默认                                                            | 说明                                               |
+| --------------------------- | --------------------------------------------------------------- | -------------------------------------------------- |
+| `SYNC_BANGUMI_EXT_MAP`      | `0`                                                             | 是否启用 BangumiExtLinker 映射；默认关闭           |
+| `BANGUMI_EXT_MAP_URL`       | `https://rhilip.github.io/BangumiExtLinker/data/anime_map.json` | 上游 JSON 地址；可改为镜像                         |
+| `BANGUMI_EXT_MAP_FILE`      | `.cache/bangumi-ext-map.json`                                   | 本地缓存文件；删除后下次运行会重新下载             |
+| `BANGUMI_EXT_MAP_TTL_HOURS` | `168`                                                           | 缓存有效期（小时，最小 1）；过期后下次运行重新下载 |
+
+- 数据来源为 [BangumiExtLinker](https://github.com/Rhilip/BangumiExtLinker)（CC BY 4.0），只覆盖 Bangumi 动画条目（`type=2 && nsfw=0`）；
+- 按需拉取：仅当 ③ 遇到 Movie 分类且带豆瓣 id、或 ⑤ 遇到带 Bangumi 外链的条目时，才在首次需要时下载/读取缓存；
+- 映射只作为候选层：③ 用于 `douban_id → bgm_id`，⑤ 用于 `bgm_id → tmdb_id`，均需通过本地校验；未命中、校验失败或下载失败都回退原有匹配，不影响链路成功与退出码；
+- 不新增未匹配 reason slug，不新增 Secrets；GitHub Actions runner 不保留 `.cache/`，开启后每轮有候选时会下载一次最新 JSON。
+
 ---
 
 ## 二、共享豆瓣配置
@@ -133,7 +147,7 @@
 
 ### 5.3 行为
 
-- 优先经 NeoDB 外链匹配；否则按分类精确标题 + 年份搜索；
+- 优先经 NeoDB 外链匹配；否则可选的 BangumiExtLinker 映射（`SYNC_BANGUMI_EXT_MAP=1`，仅电影分类，校验通过才采用）；再否则按分类精确标题 + 年份搜索；
 - 评分默认 `bangumi_prefer`：Bangumi 已有非 0 分保留，豆瓣分只填空；`SYNC_DOUBAN_BANGUMI_RATING=overwrite` 才覆盖；
 - 短评默认 `bangumi_prefer`：Bangumi 已有非空短评保留，只填空；`SYNC_DOUBAN_BANGUMI_COMMENT=overwrite` 才覆盖（含空值）；
 - Bangumi 已有 4/5 状态保留，不被豆瓣覆盖；
@@ -249,7 +263,8 @@ NeoDB 侧（同 ②）：
 ### 7.3 行为
 
 - 只处理 movie/tv；
-- 匹配：TMDB 外链 → IMDb → 精确标题+年份 → 季父剧；
+- 匹配：TMDB 外链 → IMDb → 可选的 BangumiExtLinker 映射（`SYNC_BANGUMI_EXT_MAP=1`，同类型且校验通过才采用）→ 精确标题+年份 → 季父剧；
+- 映射只覆盖 Bangumi 动画条目且仅对带 Bangumi 外链的条目生效；命中直接定位剧集级 TMDB 条目（季号仅日志），跳过取年份与标题搜索；失败回退下一级；
 - 写前读取 account states，读失败不写；
 - 评分默认保留 TMDB 非 0 值；目标无评分时才填入；
 - 不写短评、评论可见性或时间；TMDB 无对应字段；

@@ -127,6 +127,15 @@ jobs:
       SYNC_DOUBAN_NEODB_MARK_TIME_POLICY: ${{ vars.SYNC_DOUBAN_NEODB_MARK_TIME_POLICY || 'status' }}
       SYNC_BANGUMI_NEODB_MARK_TIME_POLICY: ${{ vars.SYNC_BANGUMI_NEODB_MARK_TIME_POLICY || 'status' }}
       SYNC_BANGUMI_NEODB_PROGRESS: ${{ vars.SYNC_BANGUMI_NEODB_PROGRESS || '0' }}
+      # Optional BangumiExtLinker mapping shared by ③ and ⑤. OFF by default. Runners are
+      # ephemeral, so enabling it downloads the ~10 MB JSON once per run on the first real
+      # lookup; download failures only warn and fall back to the existing matching.
+      # ③⑤ 共用的可选 BangumiExtLinker 映射，默认关闭。runner 不保留缓存，开启后每轮首次真正
+      # 需要映射时下载一次约 10 MB JSON；下载失败只告警并回退既有匹配。
+      SYNC_BANGUMI_EXT_MAP: ${{ vars.SYNC_BANGUMI_EXT_MAP || '0' }}
+      BANGUMI_EXT_MAP_URL: ${{ vars.BANGUMI_EXT_MAP_URL || '' }}
+      BANGUMI_EXT_MAP_FILE: ${{ vars.BANGUMI_EXT_MAP_FILE || '.cache/bangumi-ext-map.json' }}
+      BANGUMI_EXT_MAP_TTL_HOURS: ${{ vars.BANGUMI_EXT_MAP_TTL_HOURS || '168' }}
 
       # ── NeoDB → TMDB path ──────────────────────────────────────────────
       # Without these the whole path is skipped: SYNC_NEODB_TMDB defaults to

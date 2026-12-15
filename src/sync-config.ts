@@ -371,6 +371,22 @@ export const syncConfig = {
   yearTolerance: envInt('SYNC_YEAR_TOLERANCE', 1, 0),
 };
 
+/**
+ * BangumiExtLinker mapping data (③ and ⑤), kept as its own object so enabling it cannot perturb
+ * any existing path: default OFF, lazy-loaded only when a candidate actually needs it.
+ *
+ * BangumiExtLinker 映射数据（③⑤ 共用），独立成一个对象，确保启用它不会扰动任何既有链路：
+ * 默认关闭，且只在确有候选需要时懒加载。
+ */
+export const bangumiExtMapConfig = {
+  enabled: envEnabled('SYNC_BANGUMI_EXT_MAP', false),
+  url:
+    process.env.BANGUMI_EXT_MAP_URL ||
+    'https://rhilip.github.io/BangumiExtLinker/data/anime_map.json',
+  file: process.env.BANGUMI_EXT_MAP_FILE || '.cache/bangumi-ext-map.json',
+  ttlHours: envInt('BANGUMI_EXT_MAP_TTL_HOURS', 168, 1),
+};
+
 export function needsDoubanRss(): boolean {
   return syncConfig.doubanNotion || syncConfig.doubanNeodb || syncConfig.doubanBangumi;
 }
@@ -454,6 +470,7 @@ export function describeSyncConfig(): string {
     `Douban→NeoDB: ${syncConfig.doubanNeodb ? 'on' : 'off'} (${formatAllowlist(syncConfig.doubanNeodbCategories)}, rating=${syncConfig.doubanNeodbRating}, comment=${syncConfig.doubanNeodbComment}, visibility=${syncConfig.doubanNeodbVisibility}, markTime=${syncConfig.doubanNeodbMarkTimePolicy})`,
     `Douban→Bangumi: ${syncConfig.doubanBangumi ? 'on' : 'off'} (${formatAllowlist(syncConfig.doubanBangumiCategories)}, rating=${syncConfig.doubanBangumiRating}, comment=${syncConfig.doubanBangumiComment}, visibility=${syncConfig.doubanBangumiPrivate ? 'private' : 'public'}, progress=${syncConfig.doubanBangumiEpisodes ? 'on' : 'off'}${syncConfig.doubanBangumiIncludeSp ? ', sp=on' : ''}${syncConfig.doubanBangumiIncludeOpEd ? ', op/ed=on' : ''})`,
     `Bangumi→NeoDB: ${syncConfig.bangumiNeodb ? 'on' : 'off'} (${formatAllowlist(syncConfig.bangumiNeodbCategories)}, rating=${syncConfig.bangumiNeodbRating}, comment=${syncConfig.bangumiNeodbComment}, visibility=${syncConfig.bangumiNeodbVisibilityMode === 'source' ? 'source' : syncConfig.bangumiNeodbVisibility}, markTime=${syncConfig.bangumiNeodbMarkTimePolicy}, progress=${syncConfig.bangumiNeodbProgress ? 'on' : 'off'})`,
+    `BangumiExtMap: ${bangumiExtMapConfig.enabled ? 'on' : 'off'}`,
   ];
   return lines.join(', ');
 }

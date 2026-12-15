@@ -11,6 +11,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const CAP_KEYS = ['SYNC_MAX_ITEMS', 'NEODB_MAX_PAGES'] as const;
+const EXT_MAP_KEYS = [
+  'SYNC_BANGUMI_EXT_MAP',
+  'BANGUMI_EXT_MAP_URL',
+  'BANGUMI_EXT_MAP_FILE',
+  'BANGUMI_EXT_MAP_TTL_HOURS',
+] as const;
 
 async function loadConfig(env: Partial<Record<(typeof CAP_KEYS)[number], string>>) {
   for (const key of CAP_KEYS) {
@@ -22,7 +28,7 @@ async function loadConfig(env: Partial<Record<(typeof CAP_KEYS)[number], string>
 }
 
 afterEach(() => {
-  for (const key of CAP_KEYS) {
+  for (const key of [...CAP_KEYS, ...EXT_MAP_KEYS]) {
     delete process.env[key];
   }
 });
@@ -53,5 +59,36 @@ describe('⑤ caps — user overrides', () => {
       const config = await loadConfig({ NEODB_MAX_PAGES: value });
       expect(config.neodbConfig.maxPages, value).toBe(10);
     }
+  });
+});
+
+describe('BangumiExtLinker map config', () => {
+  it('is off by default with documented defaults', async () => {
+    for (const key of EXT_MAP_KEYS) {
+      delete process.env[key];
+    }
+    vi.resetModules();
+    const config = await import('../../src/sync-config');
+
+    expect(config.bangumiExtMapConfig.enabled).toBe(false);
+    expect(config.bangumiExtMapConfig.url).toBe(
+      'https://rhilip.github.io/BangumiExtLinker/data/anime_map.json',
+    );
+    expect(config.bangumiExtMapConfig.file).toBe('.cache/bangumi-ext-map.json');
+    expect(config.bangumiExtMapConfig.ttlHours).toBe(168);
+  });
+
+  it('honours overrides and falls back to the default TTL for invalid values', async () => {
+    process.env.SYNC_BANGUMI_EXT_MAP = '1';
+    process.env.BANGUMI_EXT_MAP_URL = 'https://mirror.test/map.json';
+    process.env.BANGUMI_EXT_MAP_FILE = '/tmp/ext-map.json';
+    process.env.BANGUMI_EXT_MAP_TTL_HOURS = '0';
+    vi.resetModules();
+    const config = await import('../../src/sync-config');
+
+    expect(config.bangumiExtMapConfig.enabled).toBe(true);
+    expect(config.bangumiExtMapConfig.url).toBe('https://mirror.test/map.json');
+    expect(config.bangumiExtMapConfig.file).toBe('/tmp/ext-map.json');
+    expect(config.bangumiExtMapConfig.ttlHours).toBe(168);
   });
 });
