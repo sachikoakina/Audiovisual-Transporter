@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const KEYS = [
-  'SYNC_DOUBAN_BANGUMI_VISIBILITY',
+  'SYNC_DOUBAN_BANGUMI_PRIVATE',
   'SYNC_BANGUMI_NEODB_STATUS_GUARD',
 ] as const;
 
@@ -18,10 +18,10 @@ afterEach(() => {
 
 describe('strict config parsers / 严格配置解析', () => {
   it('accepts only the literal true for Bangumi visibility', async () => {
-    process.env.SYNC_DOUBAN_BANGUMI_VISIBILITY = '1';
+    process.env.SYNC_DOUBAN_BANGUMI_PRIVATE = '1';
     expect((await loadConfig()).syncConfig.doubanBangumiPrivate).toBe(false);
 
-    process.env.SYNC_DOUBAN_BANGUMI_VISIBILITY = 'true';
+    process.env.SYNC_DOUBAN_BANGUMI_PRIVATE = 'true';
     expect((await loadConfig()).syncConfig.doubanBangumiPrivate).toBe(true);
   });
 

@@ -97,7 +97,7 @@ export async function fetchRSSFeeds(): Promise<RSSFeedItem[]> {
       // （见 `neodb-http.ts#logNeodbUnauthorized`）。它曾是全仓唯一在同一句里中英混排的一行。
       consola.error(
         `豆瓣 RSS 返回 ${status}：被拦截，或需要浏览器会话。` +
-          'CI / 机房 IP 常被拦；可设 DOUBAN_RSS_USER_AGENT 换 UA，或暂时只开 SYNC_BANGUMI_NEODB。',
+          'CI / 机房 IP 常被拦；可设 DOUBAN_USER_AGENT 换 UA，或暂时只开 SYNC_BANGUMI_NEODB。',
       );
     } else {
       consola.error('Failed to parse RSS url: ', error);

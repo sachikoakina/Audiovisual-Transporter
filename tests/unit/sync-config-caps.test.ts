@@ -2,15 +2,15 @@
  * The two ⑤ caps: defaults and user overrides.
  * ⑤ 的两道上限：默认值与用户覆盖。
  *
- * `SYNC_MAX_ITEMS` is a shelf×category budget and `NEODB_MAX_PAGES` a per-combination page budget.
+ * `SYNC_NEODB_TMDB_MAX_ITEMS` is a shelf×category budget and `SYNC_NEODB_TMDB_MAX_PAGES` a per-combination page budget.
  * Both are read from Repository variables in CI, so the contract that matters is "user value wins,
  * absent/invalid falls back to the documented default".
- * `SYNC_MAX_ITEMS` 是书架×分类的条目预算，`NEODB_MAX_PAGES` 是每个组合的分页预算。CI 里两者都来自
+ * `SYNC_NEODB_TMDB_MAX_ITEMS` 是书架×分类的条目预算，`SYNC_NEODB_TMDB_MAX_PAGES` 是每个组合的分页预算。CI 里两者都来自
  * Repository variables，因此真正要守的契约是「用户值优先，缺失/非法回落文档默认值」。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const CAP_KEYS = ['SYNC_MAX_ITEMS', 'NEODB_MAX_PAGES'] as const;
+const CAP_KEYS = ['SYNC_NEODB_TMDB_MAX_ITEMS', 'SYNC_NEODB_TMDB_MAX_PAGES'] as const;
 const EXT_MAP_KEYS = [
   'SYNC_BANGUMI_EXT_MAP',
   'BANGUMI_EXT_MAP_URL',
@@ -38,26 +38,29 @@ describe('⑤ caps — defaults', () => {
     const config = await loadConfig({});
 
     expect(config.neodbTmdbConfig.maxItems).toBe(50);
-    expect(config.neodbConfig.maxPages).toBe(10);
+    expect(config.neodbTmdbConfig.maxPages).toBe(10);
   });
 });
 
 describe('⑤ caps — user overrides', () => {
   it('lets Repository variables win over the defaults', async () => {
-    const config = await loadConfig({ SYNC_MAX_ITEMS: '5', NEODB_MAX_PAGES: '3' });
+    const config = await loadConfig({
+      SYNC_NEODB_TMDB_MAX_ITEMS: '5',
+      SYNC_NEODB_TMDB_MAX_PAGES: '3',
+    });
 
     expect(config.neodbTmdbConfig.maxItems).toBe(5);
-    expect(config.neodbConfig.maxPages).toBe(3);
+    expect(config.neodbTmdbConfig.maxPages).toBe(3);
   });
 
   it('falls back to the defaults for empty, zero or non-numeric values', async () => {
     for (const value of ['', '0', 'abc', '-1']) {
-      const config = await loadConfig({ SYNC_MAX_ITEMS: value });
+      const config = await loadConfig({ SYNC_NEODB_TMDB_MAX_ITEMS: value });
       expect(config.neodbTmdbConfig.maxItems, value).toBe(50);
     }
     for (const value of ['', '0', 'abc', '-1']) {
-      const config = await loadConfig({ NEODB_MAX_PAGES: value });
-      expect(config.neodbConfig.maxPages, value).toBe(10);
+      const config = await loadConfig({ SYNC_NEODB_TMDB_MAX_PAGES: value });
+      expect(config.neodbTmdbConfig.maxPages, value).toBe(10);
     }
   });
 });

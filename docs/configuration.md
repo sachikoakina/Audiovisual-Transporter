@@ -1,6 +1,6 @@
 # 配置说明
 
-本文按“总开关 → 共享豆瓣 → 五条链路 → 输出与待核对”组织。除工作流钉死的四个路径变量（`SYNC_SUMMARY_FILE`、`SYNC_REPORT_FILE`、`BANGUMI_NEODB_FULL_SYNC_STATE`、`NEODB_ITEM_YEAR_CACHE`）和仅在 `Sync review queue` 工作流读取的 `REVIEW_VERIFY_*` 外，所有变量都可通过 `.env`、进程环境或 GitHub Actions Variables/Secrets 传入；代码默认值以 `src/sync-config.ts` 为准。
+本文按“总开关 → 共享豆瓣 → 五条链路 → 输出与待核对”组织。除工作流钉死的四个路径变量（`SYNC_SUMMARY_FILE`、`SYNC_REPORT_FILE`、`SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE`、`SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE`）和仅在 `Sync review queue` 工作流读取的 `REVIEW_VERIFY_*` 外，所有变量都可通过 `.env`、进程环境或 GitHub Actions Variables/Secrets 传入；代码默认值以 `src/sync-config.ts` 为准。
 
 开关类变量接受 `1/true/on/yes` 为开启，`0/false/off/no` 为关闭（大小写不敏感）。未设置时使用下表的默认值。
 
@@ -16,16 +16,16 @@
 | `SYNC_BANGUMI_NEODB`      | `1`  | Bangumi → NeoDB；默认开启                                         |
 | `SYNC_NEODB_TMDB`         | `0`  | NeoDB → TMDB；默认关闭                                            |
 | `SYNC_DOUBAN_REQUIRED`    | `1`  | 豆瓣 RSS 失败是否让整轮失败；`0` 只标记 `TOLERATED`，不影响退出码 |
-| `SYNC_DRY_RUN`            | `0`  | 仅 ⑤：只计算并打印计划，不写 TMDB                                 |
-| `BANGUMI_NEODB_FULL_SYNC` | `0`  | 仅 ④：遍历 Bangumi 全部收藏页                                     |
-| `NEODB_TMDB_FULL_SYNC`    | `0`  | 仅 ⑤：取消条数/页数上限，并关闭本次增量跳过                       |
+| `SYNC_NEODB_TMDB_DRY_RUN` | `0`  | 仅 ⑤：只计算并打印计划，不写 TMDB                                 |
+| `SYNC_BANGUMI_NEODB_FULL` | `0`  | 仅 ④：遍历 Bangumi 全部收藏页                                     |
+| `SYNC_NEODB_TMDB_FULL`    | `0`  | 仅 ⑤：取消条数/页数上限，并关闭本次增量跳过                       |
 
 说明：
 
 - 总开关关闭时，对应链路完全不执行；
-- `SYNC_DRY_RUN` 不作用于 ①②③④；
+- `SYNC_NEODB_TMDB_DRY_RUN` 不作用于 ①②③④；
 - 两个 full 开关是“本次运行”语义，不应长期写入 `.env`；
-- `SYNC_MAX_ITEMS=0`、`NEODB_MAX_PAGES=0` 不是“无限”，低于最小值会回落到默认值。
+- `SYNC_NEODB_TMDB_MAX_ITEMS=0`、`SYNC_NEODB_TMDB_MAX_PAGES=0` 不是“无限”，低于最小值会回落到默认值。
 
 ### 共享可选：BangumiExtLinker 映射（③⑤）
 
@@ -47,11 +47,11 @@
 
 ①②③都需要。
 
-| 变量                    | 默认      | 说明                                        |
-| ----------------------- | --------- | ------------------------------------------- |
-| `DOUBAN_USER_ID`        | 空        | 豆瓣数字用户 id；未设置时豆瓣 RSS 无法抓取  |
-| `DOUBAN_RSS_USER_AGENT` | 浏览器 UA | RSS 与豆瓣条目页共用；豆瓣 WAF 变化时可覆盖 |
-| `SYNC_DOUBAN_REQUIRED`  | `1`       | 见总开关；`0` 仅容忍豆瓣 RSS 失败           |
+| 变量                   | 默认      | 说明                                        |
+| ---------------------- | --------- | ------------------------------------------- |
+| `DOUBAN_USER_ID`       | 空        | 豆瓣数字用户 id；未设置时豆瓣 RSS 无法抓取  |
+| `DOUBAN_USER_AGENT`    | 浏览器 UA | RSS 与豆瓣条目页共用；豆瓣 WAF 变化时可覆盖 |
+| `SYNC_DOUBAN_REQUIRED` | `1`       | 见总开关；`0` 仅容忍豆瓣 RSS 失败           |
 
 ---
 
@@ -133,17 +133,17 @@
 | `SYNC_DOUBAN_BANGUMI_EPISODES`      | `0`              | 仅 complete 条目：补 Bangumi 分集/书籍进度           |
 | `SYNC_DOUBAN_BANGUMI_INCLUDE_SP`    | `0`              | 是否把 TV/动画/真人的 SP 也纳入补点；电影永不处理 SP |
 | `SYNC_DOUBAN_BANGUMI_INCLUDE_OP_ED` | `0`              | 是否把 TV/动画/真人的 OP/ED 也纳入补点；电影永不处理 |
-| `SYNC_DOUBAN_BANGUMI_VISIBILITY`    | `false`          | 仅字面值 `true` 表示收藏私密；变化会更新已有收藏     |
+| `SYNC_DOUBAN_BANGUMI_PRIVATE`       | `false`          | 仅字面值 `true` 表示收藏私密；变化会更新已有收藏     |
 | `SYNC_DOUBAN_BANGUMI_RATING`        | `bangumi_prefer` | 评分策略：目标非 0 分优先，或 `overwrite`            |
 | `SYNC_DOUBAN_BANGUMI_COMMENT`       | `bangumi_prefer` | 短评策略：目标非空短评优先，或 `overwrite`           |
 
 ### 5.2 凭据与 Bangumi 公共项
 
-| 变量                       | 默认        | 说明                                        |
-| -------------------------- | ----------- | ------------------------------------------- |
-| `BANGUMI_ACCESS_TOKEN`     | 空          | 读写 Bangumi 必需                           |
-| `BANGUMI_USER_AGENT`       | 项目默认 UA | Bangumi 要求可识别 UA                       |
-| `BANGUMI_COLLECTION_LIMIT` | `50`        | 收藏分页大小，范围 1–50；非数字/空值回落 50 |
+| 变量                                  | 默认        | 说明                                        |
+| ------------------------------------- | ----------- | ------------------------------------------- |
+| `BANGUMI_ACCESS_TOKEN`                | 空          | 读写 Bangumi 必需                           |
+| `BANGUMI_USER_AGENT`                  | 项目默认 UA | Bangumi 要求可识别 UA                       |
+| `SYNC_BANGUMI_NEODB_COLLECTION_LIMIT` | `50`        | 收藏分页大小，范围 1–50；非数字/空值回落 50 |
 
 ### 5.3 行为
 
@@ -151,7 +151,7 @@
 - 评分默认 `bangumi_prefer`：Bangumi 已有非 0 分保留，豆瓣分只填空；`SYNC_DOUBAN_BANGUMI_RATING=overwrite` 才覆盖；
 - 短评默认 `bangumi_prefer`：Bangumi 已有非空短评保留，只填空；`SYNC_DOUBAN_BANGUMI_COMMENT=overwrite` 才覆盖（含空值）；
 - Bangumi 已有 4/5 状态保留，不被豆瓣覆盖；
-- `SYNC_DOUBAN_BANGUMI_VISIBILITY` 参与更新判断：已有收藏的 `private` 与配置不同也会触发写入；
+- `SYNC_DOUBAN_BANGUMI_PRIVATE` 参与更新判断：已有收藏的 `private` 与配置不同也会触发写入；
 - 进度默认关闭；开启后：
   - 电影补第一个正片；
   - TV/动画/真人补缺失正片；
@@ -191,11 +191,11 @@
 
 ### 6.2 全量分页
 
-| 变量                            | 默认                                  | 说明                             |
-| ------------------------------- | ------------------------------------- | -------------------------------- |
-| `BANGUMI_NEODB_FULL_SYNC`       | `0`                                   | 遍历全部收藏页；只对本次运行生效 |
-| `BANGUMI_NEODB_FULL_SYNC_STATE` | `.cache/bangumi-neodb-full-sync.json` | 全量 offset 游标文件             |
-| `BANGUMI_COLLECTION_LIMIT`      | `50`                                  | 每页收藏数，范围 1–50            |
+| 变量                                  | 默认                                  | 说明                             |
+| ------------------------------------- | ------------------------------------- | -------------------------------- |
+| `SYNC_BANGUMI_NEODB_FULL`             | `0`                                   | 遍历全部收藏页；只对本次运行生效 |
+| `SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE` | `.cache/bangumi-neodb-full-sync.json` | 全量 offset 游标文件             |
+| `SYNC_BANGUMI_NEODB_COLLECTION_LIMIT` | `50`                                  | 每页收藏数，范围 1–50            |
 
 游标只在全量运行读取；常规运行每次从 offset 0 开始。删除游标文件等于下次全量从头走。
 
@@ -205,7 +205,7 @@ Bangumi 侧：
 
 - `BANGUMI_ACCESS_TOKEN`
 - `BANGUMI_USER_AGENT`
-- `BANGUMI_COLLECTION_LIMIT`
+- `SYNC_BANGUMI_NEODB_COLLECTION_LIMIT`
 
 NeoDB 侧（同 ②）：
 
@@ -232,20 +232,20 @@ NeoDB 侧（同 ②）：
 
 ### 7.1 专属开关
 
-| 变量                     | 默认                           | 说明                                                              |
-| ------------------------ | ------------------------------ | ----------------------------------------------------------------- |
-| `SYNC_NEODB_TMDB`        | `0`                            | 总开关；关闭时完整入口会报错退出                                  |
-| `SYNC_SHELF_TYPES`       | 全部                           | 逗号分隔：`wishlist,progress,complete,dropped`                    |
-| `SYNC_CATEGORIES`        | `movie,tv`                     | 仅 movie/tv 可同步；其他 token 由链路按 `unmapped-category` 跳过  |
-| `SYNC_DRY_RUN`           | `0`                            | 只打印计划，不写 TMDB                                             |
-| `SYNC_MAX_ITEMS`         | `50`                           | 每个书架×分类最多处理条数；`0` 会回落 50                          |
-| `SYNC_NEODB_TMDB_RATING` | `tmdb_prefer`                  | `tmdb_prefer` 保留 TMDB 非 0 评分；`overwrite` 用 NeoDB 分        |
-| `SYNC_YEAR_TOLERANCE`    | `1`                            | 标题搜索允许的年份差                                              |
-| `NEODB_TMDB_FULL_SYNC`   | `0`                            | 取消 `SYNC_MAX_ITEMS`/`NEODB_MAX_PAGES`，关闭增量                 |
-| `SYNC_INCREMENTAL`       | `1`（CI 默认 `0`）             | 跳过已同步指纹；`scheduled-sync.yml` 因 runner 无持久缓存默认 `0` |
-| `SYNC_STATE_FILE`        | `.cache/sync-state.json`       | ⑤ 增量状态                                                        |
-| `NEODB_ITEM_YEAR_CACHE`  | `.cache/neodb-item-years.json` | NeoDB 年份缓存                                                    |
-| `NEODB_MAX_PAGES`        | `10`                           | 每个书架×分类最多翻页数；`0` 会回落 10                            |
+| 变量                                   | 默认                           | 说明                                                                   |
+| -------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `SYNC_NEODB_TMDB`                      | `0`                            | 总开关；关闭时完整入口会报错退出                                       |
+| `SYNC_NEODB_TMDB_SHELF_TYPES`          | 全部                           | 逗号分隔：`wishlist,progress,complete,dropped`                         |
+| `SYNC_NEODB_TMDB_CATEGORIES`           | `movie,tv`                     | 仅 movie/tv 可同步；其他 token 由链路按 `unmapped-category` 跳过       |
+| `SYNC_NEODB_TMDB_DRY_RUN`              | `0`                            | 只打印计划，不写 TMDB                                                  |
+| `SYNC_NEODB_TMDB_MAX_ITEMS`            | `50`                           | 每个书架×分类最多处理条数；`0` 会回落 50                               |
+| `SYNC_NEODB_TMDB_RATING`               | `tmdb_prefer`                  | `tmdb_prefer` 保留 TMDB 非 0 评分；`overwrite` 用 NeoDB 分             |
+| `SYNC_YEAR_TOLERANCE`                  | `1`                            | 标题搜索允许的年份差                                                   |
+| `SYNC_NEODB_TMDB_FULL`                 | `0`                            | 取消 `SYNC_NEODB_TMDB_MAX_ITEMS`/`SYNC_NEODB_TMDB_MAX_PAGES`，关闭增量 |
+| `SYNC_NEODB_TMDB_INCREMENTAL`          | `1`（CI 默认 `0`）             | 跳过已同步指纹；`scheduled-sync.yml` 因 runner 无持久缓存默认 `0`      |
+| `SYNC_NEODB_TMDB_STATE_FILE`           | `.cache/sync-state.json`       | ⑤ 增量状态                                                             |
+| `SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE` | `.cache/neodb-item-years.json` | NeoDB 年份缓存                                                         |
+| `SYNC_NEODB_TMDB_MAX_PAGES`            | `10`                           | 每个书架×分类最多翻页数；`0` 会回落 10                                 |
 
 ### 7.2 TMDB 凭据与网络
 
@@ -346,6 +346,6 @@ SYNC_NEODB_TMDB=0
 SYNC_NEODB_TMDB=1
 TMDB_API_KEY=...
 TMDB_SESSION_ID=...        # 或 TMDB_ACCESS_TOKEN
-SYNC_DRY_RUN=1             # 先看计划
-# 确认后改 SYNC_DRY_RUN=0，配合 NEODB_TMDB_FULL_SYNC=1
+SYNC_NEODB_TMDB_DRY_RUN=1             # 先看计划
+# 确认后改 SYNC_NEODB_TMDB_DRY_RUN=0，配合 SYNC_NEODB_TMDB_FULL=1
 ```

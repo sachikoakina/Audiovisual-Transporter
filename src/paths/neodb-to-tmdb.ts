@@ -10,18 +10,18 @@
  * Read the mapping table in `rules/tmdb-mapping.ts` before changing anything here — it is the
  * single source of truth for what this path does. Also worth knowing:
  *   - every write is preceded by a read (`getTmdbAccountStates`), which is what makes it idempotent;
- *   - `SYNC_DRY_RUN=1` prints the plan and issues no writes at all, so it is safe to run repeatedly;
- *   - `neodbTmdbFullSync` (env `NEODB_TMDB_FULL_SYNC`, or the dedicated full entry) lifts `SYNC_MAX_ITEMS`
- *     and `NEODB_MAX_PAGES` and turns incremental off for that run; the shelf and category
+ *   - `SYNC_NEODB_TMDB_DRY_RUN=1` prints the plan and issues no writes at all, so it is safe to run repeatedly;
+ *   - `full` mode (env `SYNC_NEODB_TMDB_FULL`, or the dedicated full entry) lifts `SYNC_NEODB_TMDB_MAX_ITEMS`
+ *     and `SYNC_NEODB_TMDB_MAX_PAGES` and turns incremental off for that run; the shelf and category
  *     selections still apply — "full" means "no per-run truncation", not "ignore your filters";
  *   - matching failures are recorded as `unresolved`, not `failed` — a missing counterpart on TMDB
  *     is a data gap, not an error, and must not turn CI red.
  *
  * 改动这里之前请先读 `rules/tmdb-mapping.ts` 的映射表 —— 它是本链路行为的唯一真源。另外值得知道：
  *   - 每次写入之前都先读一次（`getTmdbAccountStates`），这正是它幂等的来源；
- *   - `SYNC_DRY_RUN=1` 只打印计划、完全不写入，因此可以反复运行；
- *   - `neodbTmdbFullSync`（环境变量 `NEODB_TMDB_FULL_SYNC`，或专用的全量入口）在该次运行中取消
- *     `SYNC_MAX_ITEMS` 与 `NEODB_MAX_PAGES` 并关闭增量；书架与分类的选择仍然生效 ——
+ *   - `SYNC_NEODB_TMDB_DRY_RUN=1` 只打印计划、完全不写入，因此可以反复运行；
+ *   - `full` 模式（环境变量 `SYNC_NEODB_TMDB_FULL`，或专用的全量入口）在该次运行中取消
+ *     `SYNC_NEODB_TMDB_MAX_ITEMS` 与 `SYNC_NEODB_TMDB_MAX_PAGES` 并关闭增量；书架与分类的选择仍然生效 ——
  *     「全量」指的是「单轮不截断」，不是「无视你的过滤条件」；
  *   - 匹配失败记为 `unresolved` 而不是 `failed` —— TMDB 没有对应条目是数据缺口，不是错误，
  *     不应让 CI 变红。
@@ -108,7 +108,7 @@ import { printPathSummary } from '../sync-report';
 const LABEL = 'NeoDB → TMDB';
 
 type SyncContext = {
-  /** Effective limits for this run, full-sync intent already folded in. / 本次运行的实际上限，全量意图已折算。 */
+  /** Effective limits for this run, full-run flag already folded in. / 本次运行的实际上限，全量意图已折算。 */
   mode: NeodbTmdbRunMode;
   auth: TmdbAuth;
   accountId: number;
@@ -123,7 +123,7 @@ type SyncContext = {
    * is fixed). Items whose `url` came back empty fall back to the label, mirroring the list's
    * own `url || title:` fallback. The set is filled before the per-item gates: an item skipped
    * because its category has no TMDB counterpart was still looked at, and its review entry is
-   * therefore allowed to age out. An item behind `SYNC_MAX_ITEMS`, behind `NEODB_MAX_PAGES` or
+   * therefore allowed to age out. An item behind `SYNC_NEODB_TMDB_MAX_ITEMS`, behind `SYNC_NEODB_TMDB_MAX_PAGES` or
    * after an abort never gets here — which is exactly how the list distinguishes "fixed" from
    * "never reached".
    *
@@ -133,7 +133,7 @@ type SyncContext = {
    * （`makeKey` 优先用 URL，而标题恰恰是读者要去改的东西，按标题建 key 会让一次改标题把刚修好
    * 的条目重新创建出来）。`url` 为空的条目回退到标签，与名单自己的 `url || title:` 回退一致。
    * 写入点在逐条闸门之前：分类没有 TMDB 对应而被跳过的条目，仍然是「看过」的，其次日可以正常
-   * 老化。被 `SYNC_MAX_ITEMS`、`NEODB_MAX_PAGES` 挡在外面或在 abort 之后的条目永远不会进来 ——
+   * 老化。被 `SYNC_NEODB_TMDB_MAX_ITEMS`、`SYNC_NEODB_TMDB_MAX_PAGES` 挡在外面或在 abort 之后的条目永远不会进来 ——
    * 名单正是靠这一点区分「修好了」与「根本没走到」。
    */
   scanned: Set<string>;
@@ -152,17 +152,17 @@ type SyncContext = {
   itemYears: ItemYearCache;
   itemYearsDirty: boolean;
   /**
-   * At least one shelf×category reached `SYNC_MAX_ITEMS`. The other combinations still run; there
+   * At least one shelf×category reached `SYNC_NEODB_TMDB_MAX_ITEMS`. The other combinations still run; there
    * is no roll-over, so the report says "capped" rather than claiming a future pass will continue.
    *
-   * 至少一个「书架×分类」达到了 `SYNC_MAX_ITEMS`。其他组合仍会执行；没有顺延机制，因此报告只标
+   * 至少一个「书架×分类」达到了 `SYNC_NEODB_TMDB_MAX_ITEMS`。其他组合仍会执行；没有顺延机制，因此报告只标
    * `capped`，不声称下一轮会接着跑。
    */
   capped: boolean;
   /**
-   * Items this shelf×category has sent to TMDB. `SYNC_MAX_ITEMS` is a per-combination budget, so
+   * Items this shelf×category has sent to TMDB. `SYNC_NEODB_TMDB_MAX_ITEMS` is a per-combination budget, so
    * it resets at the start of every category; `counters.processed` stays global for the summary.
-   * 本书架×分类送到 TMDB 的条数。`SYNC_MAX_ITEMS` 按组合计数，每个分类开始时清零；
+   * 本书架×分类送到 TMDB 的条数。`SYNC_NEODB_TMDB_MAX_ITEMS` 按组合计数，每个分类开始时清零；
    * `counters.processed` 仍是整轮的全局计数，供汇总使用。
    */
   categoryProcessed: number;
@@ -214,8 +214,8 @@ type SyncContext = {
  * against the live TMDB state so that re-running is always safe. Nothing here encodes mapping
  * knowledge.
  *
- * `neodbTmdbFullSync` lifts `SYNC_MAX_ITEMS` / `NEODB_MAX_PAGES` and skips the incremental store for this
- * run. It defaults to the `NEODB_TMDB_FULL_SYNC` switch, so `index.ts` needs no argument; the
+ * `full` mode lifts `SYNC_NEODB_TMDB_MAX_ITEMS` / `SYNC_NEODB_TMDB_MAX_PAGES` and skips the incremental store for this
+ * run. It defaults to the `SYNC_NEODB_TMDB_FULL` switch, so `index.ts` needs no argument; the
  * dedicated full entry passes `true` explicitly, which wins over the environment.
  *
  * 单向的 NeoDB 书架 → TMDB。
@@ -223,18 +223,18 @@ type SyncContext = {
  * 每条标记都先经 `resolveTmdbOperations`（见 mapping.ts）解析成计划，再与 TMDB 的实时状态做差分，
  * 因此重复运行始终安全。这里不包含任何映射知识。
  *
- * `neodbTmdbFullSync` 在本次运行中取消 `SYNC_MAX_ITEMS` / `NEODB_MAX_PAGES` 并跳过增量存储。默认取
- * `NEODB_TMDB_FULL_SYNC` 开关，因此 `index.ts` 无需传参；专用的全量入口显式传入 `true`，
+ * `full` 模式在本次运行中取消 `SYNC_NEODB_TMDB_MAX_ITEMS` / `SYNC_NEODB_TMDB_MAX_PAGES` 并跳过增量存储。默认取
+ * `SYNC_NEODB_TMDB_FULL` 开关，因此 `index.ts` 无需传参；专用的全量入口显式传入 `true`，
  * 优先级高于环境变量。
  *
  * @returns a report of what happened. The caller decides the exit code from it (`pathHasFailed`),
  *   and `index.ts` folds it into the closing summary.
  */
 export default async function runNeodbToTmdb(
-  neodbTmdbFullSync: boolean = neodbTmdbConfig.neodbTmdbFullSync,
+  full: boolean = neodbTmdbConfig.full,
 ): Promise<PathReport> {
   const report = newPathReport(LABEL);
-  const mode = resolveNeodbTmdbRunMode(neodbTmdbFullSync);
+  const mode = resolveNeodbTmdbRunMode(full);
 
   consola.info('NeoDB → TMDB sync: ', describeNeodbTmdbConfig(mode));
 
@@ -287,8 +287,8 @@ export default async function runNeodbToTmdb(
     scanned: new Set<string>(),
     counters: newSyncCounters(),
     // Read through the *resolved* mode: a full run must not consult (or update) the store, even
-    // when `SYNC_INCREMENTAL` happens to be on in the environment.
-    // 用**折算后**的 mode 判断：全量运行不读也不写增量存储，即使环境里 `SYNC_INCREMENTAL` 是开的。
+    // when `SYNC_NEODB_TMDB_INCREMENTAL` happens to be on in the environment.
+    // 用**折算后**的 mode 判断：全量运行不读也不写增量存储，即使环境里 `SYNC_NEODB_TMDB_INCREMENTAL` 是开的。
     state: mode.incremental
       ? readState(neodbTmdbConfig.stateFile)
       : { version: 1, updatedAt: '', synced: {} },
@@ -388,9 +388,9 @@ async function syncShelf(shelfType: ShelfType, ctx: SyncContext): Promise<boolea
   consola.start(`Shelf "${shelfType}"`);
 
   for (const category of resolveTargetCategories()) {
-    // `SYNC_MAX_ITEMS` is a shelf×category budget: every combination starts from zero, so one
+    // `SYNC_NEODB_TMDB_MAX_ITEMS` is a shelf×category budget: every combination starts from zero, so one
     // category cannot starve the next, and a capped shelf cannot skip the shelves after it.
-    // `SYNC_MAX_ITEMS` 是「书架×分类」预算：每个组合从零开始，一个分类吃不满下一个，封顶的书架
+    // `SYNC_NEODB_TMDB_MAX_ITEMS` 是「书架×分类」预算：每个组合从零开始，一个分类吃不满下一个，封顶的书架
     // 也不会跳过后面的书架。
     ctx.categoryProcessed = 0;
     let fetched = 0;
@@ -419,9 +419,9 @@ async function syncShelf(shelfType: ShelfType, ctx: SyncContext): Promise<boolea
             // 只停当前「书架×分类」；循环继续下一个组合。过去那句「留到下一轮」是假的 —— 没有轮转，
             // 第一个书架每轮都会吃掉同样的配额。
             consola.warn(
-              `Shelf "${shelfType}" / category "${category}" reached SYNC_MAX_ITEMS ` +
+              `Shelf "${shelfType}" / category "${category}" reached SYNC_NEODB_TMDB_MAX_ITEMS ` +
                 `(${ctx.mode.maxItems}); continuing with the remaining combinations. ` +
-                'For a one-off full import set NEODB_TMDB_FULL_SYNC=1 (or run `npm run sync:neodb-tmdb-full-sync`).',
+                'For a one-off full import set SYNC_NEODB_TMDB_FULL=1 (or run `npm run sync:neodb-tmdb-full-sync`).',
             );
             return false;
           }
@@ -626,9 +626,9 @@ async function syncMark(
     return;
   }
 
-  // This mark will actually be resolved against TMDB, so it counts against `SYNC_MAX_ITEMS`.
+  // This mark will actually be resolved against TMDB, so it counts against `SYNC_NEODB_TMDB_MAX_ITEMS`.
   // Placed after the gates and the incremental skip on purpose — see the note on `processed`.
-  // 这条标记将真正拿去 TMDB 解析，因此计入 `SYNC_MAX_ITEMS`。刻意放在各闸门与增量跳过之后 ——
+  // 这条标记将真正拿去 TMDB 解析，因此计入 `SYNC_NEODB_TMDB_MAX_ITEMS`。刻意放在各闸门与增量跳过之后 ——
   // 原因见 `processed` 上的注释。
   ctx.counters.processed += 1;
   ctx.categoryProcessed += 1;

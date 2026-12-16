@@ -170,46 +170,42 @@ function pruneState(state: SyncState): SyncState {
  * 它是**游标**而不是缓存：它从不决定要不要写。旧值的最坏后果是多重走一页，因为写入本身已经幂等
  * （`mergeNeodbMark`）。
  */
-export type BangumiNeodbFullSyncCursor = {
+export type BangumiNeodbFullCursor = {
   version: 1;
   updatedAt: string;
   /** Pass key → collections of that pass already processed. / 趟 键 → 该趟已处理的收藏数。 */
   offsets: Record<string, number>;
 };
 
-function emptyBangumiNeodbFullSyncCursor(): BangumiNeodbFullSyncCursor {
+function emptyBangumiNeodbFullCursor(): BangumiNeodbFullCursor {
   return { version: 1, updatedAt: '', offsets: {} };
 }
 
-export function readBangumiNeodbFullSyncCursor(
-  file: string,
-): BangumiNeodbFullSyncCursor {
+export function readBangumiNeodbFullCursor(file: string): BangumiNeodbFullCursor {
   if (!file) {
-    return emptyBangumiNeodbFullSyncCursor();
+    return emptyBangumiNeodbFullCursor();
   }
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(file, 'utf8'),
-    ) as BangumiNeodbFullSyncCursor;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as BangumiNeodbFullCursor;
     if (parsed?.version !== 1 || typeof parsed.offsets !== 'object') {
       consola.warn(
         `Cursor file ${file} has an unexpected shape; starting from the first page.`,
       );
-      return emptyBangumiNeodbFullSyncCursor();
+      return emptyBangumiNeodbFullCursor();
     }
     return parsed;
   } catch (error) {
     const { code, text } = fileErrorDetail(error);
     if (code !== 'ENOENT') {
-      consola.warn(`Could not read the full-sync cursor ${file}: ${text}`);
+      consola.warn(`Could not read the full-walk cursor ${file}: ${text}`);
     }
-    return emptyBangumiNeodbFullSyncCursor();
+    return emptyBangumiNeodbFullCursor();
   }
 }
 
-export function writeBangumiNeodbFullSyncCursor(
+export function writeBangumiNeodbFullCursor(
   file: string,
-  cursor: BangumiNeodbFullSyncCursor,
+  cursor: BangumiNeodbFullCursor,
 ): void {
   if (!file) {
     return;
@@ -221,7 +217,7 @@ export function writeBangumiNeodbFullSyncCursor(
     // failing the run over it would be worse than the thing it protects against.
     // 丢掉游标只浪费一次遍历，绝不会写错数据，因此这里只告警：为它让整轮失败，比它要防的事更糟。
     consola.warn(
-      `Could not save the full-sync cursor ${file}: ${fileErrorDetail(error).text}`,
+      `Could not save the full-walk cursor ${file}: ${fileErrorDetail(error).text}`,
     );
   }
 }

@@ -362,12 +362,12 @@ export async function fetchShelfPage(options: {
  * Walk the pages of one shelf, up to `maxPages`.
  * Stops early on an empty page or when the reported page count is reached.
  *
- * Only path ⑤ calls this. `maxPages` defaults to `NEODB_MAX_PAGES`; full-sync mode passes
+ * Only path ⑤ calls this. `maxPages` defaults to `SYNC_NEODB_TMDB_MAX_PAGES`; full-walk mode passes
  * `Infinity` to walk until the API itself says it is done.
  *
  * 遍历某个书架的分页，最多到 `maxPages`。遇到空页或已达到上报的总页数时提前停止。
  *
- * 只有链路⑤调用它。`maxPages` 默认取 `NEODB_MAX_PAGES`；全量模式传入 `Infinity`，一直走到
+ * 只有链路⑤调用它。`maxPages` 默认取 `SYNC_NEODB_TMDB_MAX_PAGES`；全量模式传入 `Infinity`，一直走到
  * API 自己表示没有下一页为止。
  */
 export type ShelfPageVisitor = (
@@ -421,7 +421,7 @@ export async function walkShelfPages(
     }
     if (page === maxPages) {
       consola.warn(
-        `Shelf "${shelfType}" hit NEODB_MAX_PAGES (${maxPages}); more items remain.`,
+        `Shelf "${shelfType}" hit SYNC_NEODB_TMDB_MAX_PAGES (${maxPages}); more items remain.`,
       );
       return { truncated: true };
     }

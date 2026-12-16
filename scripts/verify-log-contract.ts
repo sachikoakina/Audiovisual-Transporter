@@ -573,10 +573,10 @@ const REVIEW_QUEUE_ONLY = new Set([
  * `actions/upload-artifact` 与 `actions/cache` 写死的路径，于是上传打包空目录而运行看起来仍正常。
  */
 const PINNED_BY_WORKFLOW = new Set([
-  'BANGUMI_NEODB_FULL_SYNC_STATE', // actions/cache path: .cache/bangumi-neodb-full-sync.json
+  'SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE', // actions/cache path: .cache/bangumi-neodb-full-sync.json
   'SYNC_SUMMARY_FILE', // the summary step cats .cache/sync-summary.md
   'SYNC_REPORT_FILE', // the artifact step uploads .cache/sync-report.json
-  'NEODB_ITEM_YEAR_CACHE', // throwaway per-run cache; the code default is the right place
+  'SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE', // throwaway per-run cache; the code default is the right place
 ]);
 
 const srcSources = fs

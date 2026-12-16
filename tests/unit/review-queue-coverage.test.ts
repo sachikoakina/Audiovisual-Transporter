@@ -3,7 +3,7 @@
  * 淘汰规则：只有本轮真的检查过的条目，才可能被移除。
  *
  * The old rule read "absent from the log" as "fixed". That was true only while every run walked
- * everything; once a run is capped (default `SYNC_MAX_ITEMS=50` per shelf×category), absence
+ * everything; once a run is capped (default `SYNC_NEODB_TMDB_MAX_ITEMS=50` per shelf×category), absence
  * mostly means "never reached". These claims pin the replacement: the coverage set comes from
  * `PathReport.scannedIds`, an uncovered entry is frozen (and its miss streak reset), and a run
  * without a report sweeps nothing.

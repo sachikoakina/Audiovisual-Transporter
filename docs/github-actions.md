@@ -8,15 +8,15 @@
 
 手动输入：
 
-| 输入                      | 影响链路        | 行为                                                                |
-| ------------------------- | --------------- | ------------------------------------------------------------------- |
-| `neodb_tmdb_full_sync`    | NeoDB → TMDB    | 取消 `SYNC_MAX_ITEMS` / `NEODB_MAX_PAGES`，并在本次运行关闭增量跳过 |
-| `bangumi_neodb_full_sync` | Bangumi → NeoDB | 遍历全部收藏页，并通过游标续跑                                      |
+| 输入                 | 影响链路        | 行为                                                                                     |
+| -------------------- | --------------- | ---------------------------------------------------------------------------------------- |
+| `neodb_tmdb_full`    | NeoDB → TMDB    | 取消 `SYNC_NEODB_TMDB_MAX_ITEMS` / `SYNC_NEODB_TMDB_MAX_PAGES`，并在本次运行关闭增量跳过 |
+| `bangumi_neodb_full` | Bangumi → NeoDB | 遍历全部收藏页，并通过游标续跑                                                           |
 
 两项默认关闭；它们解决的是不同的“全量”：
 
-- ⑤ 的 `neodb_tmdb_full_sync` 取消条数/页数上限并关闭增量；
-- ④ 的 `bangumi_neodb_full_sync` 只改变分页范围，④ 本来每轮就逐条比对。
+- ⑤ 的 `neodb_tmdb_full` 取消条数/页数上限并关闭增量；
+- ④ 的 `bangumi_neodb_full` 只改变分页范围，④ 本来每轮就逐条比对。
 
 工作流权限只有 `contents: read`，并设置 `concurrency: sync`、`cancel-in-progress: false`，避免两次同步争用 `.cache` 状态或重复写入。
 
@@ -135,18 +135,18 @@ sync-report-<run_id>-<YYYYMMDDTHHmmssZ>   保留 7 天
 
 ### 不会移出的场景
 
-| 场景                                      | 行为                                                                 |
-| ----------------------------------------- | -------------------------------------------------------------------- |
-| 没有 `sync-report.json`                   | `coverage = null`，全部冻结                                          |
-| 链路未启用 / report 中没有该链路          | 无 coverage，全部冻结                                                |
-| identity 不在 `scannedIds`                | 未真正检查到，冻结且 `missedRuns = 0`                                |
-| `SYNC_MAX_ITEMS` / `NEODB_MAX_PAGES` 截断 | 只有被扫描到的条目可能移出；未扫描的冻结                             |
-| 链路 `aborted` / 401 / 403                | 未扫描的条目冻结；已扫描的仍按规则处理                               |
-| `degraded`                                | 本轮 observed 为空、上一份非空、report 仍统计 unresolved>0；整轮冻结 |
-| 本轮再次出现                              | `missedRuns` 清零，保留                                              |
-| 中间夹一轮未覆盖                          | 未覆盖轮把 streak 清零，需要重新连续两轮                             |
-| 上一份 state 为空                         | 没有可移出条目                                                       |
-| state 丢失/损坏                           | `loadState()` 返回空数组；这是“未恢复”，不是“移出全部”               |
+| 场景                                                           | 行为                                                                 |
+| -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 没有 `sync-report.json`                                        | `coverage = null`，全部冻结                                          |
+| 链路未启用 / report 中没有该链路                               | 无 coverage，全部冻结                                                |
+| identity 不在 `scannedIds`                                     | 未真正检查到，冻结且 `missedRuns = 0`                                |
+| `SYNC_NEODB_TMDB_MAX_ITEMS` / `SYNC_NEODB_TMDB_MAX_PAGES` 截断 | 只有被扫描到的条目可能移出；未扫描的冻结                             |
+| 链路 `aborted` / 401 / 403                                     | 未扫描的条目冻结；已扫描的仍按规则处理                               |
+| `degraded`                                                     | 本轮 observed 为空、上一份非空、report 仍统计 unresolved>0；整轮冻结 |
+| 本轮再次出现                                                   | `missedRuns` 清零，保留                                              |
+| 中间夹一轮未覆盖                                               | 未覆盖轮把 streak 清零，需要重新连续两轮                             |
+| 上一份 state 为空                                              | 没有可移出条目                                                       |
+| state 丢失/损坏                                                | `loadState()` 返回空数组；这是“未恢复”，不是“移出全部”               |
 
 注意：`capped` / `truncated` / `aborted` 不会整体冻结链路；代码只检查该条目是否在 `scannedIds` 中。**被扫描到的条目仍可能移出，没扫描到的才冻结。**
 
@@ -244,10 +244,10 @@ removed 很大，missedRuns 普遍为 2
 
 ## 常见失败分类
 
-| 现象         | 含义               | 处理                                              |
-| ------------ | ------------------ | ------------------------------------------------- |
-| `401/403`    | 凭据失效           | 更新对应 Secret；该路径本轮中止                   |
-| `failed`     | 单条请求/写入失败  | 看 reason；可重跑                                 |
-| `unresolved` | 目标端没有确认匹配 | 人工核对/补目录；不单独失败                       |
-| `capped`     | 本轮达到条数预算   | 属正常；需要全量时手动触发 `neodb_tmdb_full_sync` |
-| `truncated`  | 分页未走完         | 看 `NEODB_MAX_PAGES` 或分页错误；该路径冻结老化   |
+| 现象         | 含义               | 处理                                                      |
+| ------------ | ------------------ | --------------------------------------------------------- |
+| `401/403`    | 凭据失效           | 更新对应 Secret；该路径本轮中止                           |
+| `failed`     | 单条请求/写入失败  | 看 reason；可重跑                                         |
+| `unresolved` | 目标端没有确认匹配 | 人工核对/补目录；不单独失败                               |
+| `capped`     | 本轮达到条数预算   | 属正常；需要全量时手动触发 `neodb_tmdb_full`              |
+| `truncated`  | 分页未走完         | 看 `SYNC_NEODB_TMDB_MAX_PAGES` 或分页错误；该路径冻结老化 |

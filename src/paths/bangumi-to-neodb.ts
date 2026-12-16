@@ -63,9 +63,9 @@ import {
 } from '../sync-config';
 import {
   itemLabel,
-  readBangumiNeodbFullSyncCursor,
+  readBangumiNeodbFullCursor,
   upsertReviewEntry,
-  writeBangumiNeodbFullSyncCursor,
+  writeBangumiNeodbFullCursor,
 } from '../utils';
 import {
   normalizeReviewCategory,
@@ -117,7 +117,7 @@ function newBangumiCounters(): BangumiCounters {
  * `pathHasFailed`.
  */
 export default async function syncBangumiToNeodb(
-  bangumiNeodbFullSync = false,
+  bangumiNeodbFull = false,
 ): Promise<PathReport> {
   const report = newPathReport(LABEL);
   const counters = newBangumiCounters();
@@ -154,8 +154,8 @@ export default async function syncBangumiToNeodb(
   }
 
   consola.start(
-    bangumiNeodbFullSync
-      ? 'Going to full-sync Bangumi → NeoDB...'
+    bangumiNeodbFull
+      ? 'Going to full walk Bangumi → NeoDB...'
       : 'Going to sync recent Bangumi → NeoDB...',
   );
 
@@ -166,8 +166,8 @@ export default async function syncBangumiToNeodb(
   // 只有全量才续跑。常规运行每次必须从头部开始，这是刻意的：它的窗口**就是**最新那一页，
   // 在那里沿用残留游标会静默藏掉这一轮本来要抓的新标记。游标也从不决定要不要写 —— 每次写入本来
   // 都要先比对 —— 因此旧值最多只让某一页重走一遍。
-  const cursorFile = bangumiNeodbFullSync ? syncConfig.bangumiNeodbFullSyncCursor : '';
-  const cursor = readBangumiNeodbFullSyncCursor(cursorFile);
+  const cursorFile = bangumiNeodbFull ? syncConfig.bangumiNeodbFullCursorFile : '';
+  const cursor = readBangumiNeodbFullCursor(cursorFile);
 
   // null = mixed fetch (all types); otherwise one pass per subject_type
   const typePasses: Array<BangumiSubjectType | undefined> = subjectTypes
@@ -198,7 +198,7 @@ export default async function syncBangumiToNeodb(
     // One cursor per pass: a full sync can run several, and each has its own offset.
     // 一趟一个游标：一次全量可能跑多趟，每趟有自己的 offset。
     const passKey = subjectType === undefined ? 'mixed' : String(subjectType);
-    let offset = bangumiNeodbFullSync ? (cursor.offsets[passKey] ?? 0) : 0;
+    let offset = bangumiNeodbFull ? (cursor.offsets[passKey] ?? 0) : 0;
     if (offset > 0) {
       consola.info(
         `Resuming the ${passKey} pass at offset ${offset}; earlier collections are already done.`,
@@ -241,9 +241,9 @@ export default async function syncBangumiToNeodb(
         // 空页即本趟结束 —— 而如果我们是带着游标过来的，那个游标此刻已指到末尾之外（书架变短了，
         // 或中断正好落在页中）。丢掉它才不会让这里变成永久空转：没有这一步，之后每次全量都会问
         // 同一个 offset、拿到空、再停下。
-        if (bangumiNeodbFullSync) {
+        if (bangumiNeodbFull) {
           delete cursor.offsets[passKey];
-          writeBangumiNeodbFullSyncCursor(cursorFile, cursor);
+          writeBangumiNeodbFullCursor(cursorFile, cursor);
         }
         break;
       }
@@ -358,7 +358,7 @@ export default async function syncBangumiToNeodb(
         break;
       }
 
-      if (!bangumiNeodbFullSync) {
+      if (!bangumiNeodbFull) {
         // A regular run only processes the first page by design. If the pass still has more
         // collections, mark it capped so the report and review-queue coverage do not treat it
         // as a complete walk.
@@ -382,7 +382,7 @@ export default async function syncBangumiToNeodb(
       } else {
         cursor.offsets[passKey] = offset;
       }
-      writeBangumiNeodbFullSyncCursor(cursorFile, cursor);
+      writeBangumiNeodbFullCursor(cursorFile, cursor);
       if (offset >= page.total) {
         break;
       }

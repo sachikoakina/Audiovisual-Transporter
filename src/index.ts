@@ -117,18 +117,18 @@ async function main(): Promise<void> {
   }
 
   if (syncConfig.bangumiNeodb) {
-    // The full-sync switch is parsed centrally in sync-config (envEnabled semantics: `1` / `true` /
+    // The full-walk switch is parsed centrally in sync-config (envEnabled semantics: `1` / `true` /
     // `yes` / `on` all enable it), so index.ts does not read the environment itself.
     // 全量开关在 sync-config 中集中解析（`envEnabled` 语义：`1` / `true` / `yes` / `on` 均可开启），
     // index.ts 不再自行读取环境变量。
-    const bangumiNeodbFullSync = syncConfig.bangumiNeodbFullSync;
+    const bangumiNeodbFull = syncConfig.bangumiNeodbFull;
     // Wrapped like ⑤ below: without this try, an uncaught throw from ④ would fall through to
     // `main().catch` — no `PathReport`, no closing summary, and the review-queue run would lose
     // this run's summary context entirely.
     // 与下面的 ⑤ 一样包裹：没有这层 try，④ 的未捕获异常会直接落进 `main().catch` —— 没有
     // `PathReport`、没有收尾汇总，review-queue 一轮也会彻底失去本轮的摘要语境。
     try {
-      reports.push(await syncBangumiToNeodb(bangumiNeodbFullSync));
+      reports.push(await syncBangumiToNeodb(bangumiNeodbFull));
     } catch (error) {
       consola.error('Bangumi → NeoDB failed: ', error);
       const aborted = newPathReport('Bangumi → NeoDB');

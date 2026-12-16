@@ -51,15 +51,15 @@ scanned = written + unchanged + skipped + unresolved + failed
 
 ## 状态文件与留档
 
-| 配置项                          | 默认路径                              | 用途                                              |
-| ------------------------------- | ------------------------------------- | ------------------------------------------------- |
-| `SYNC_STATE_FILE`               | `.cache/sync-state.json`              | NeoDB→TMDB 增量指纹，跳过来源标记未变化的条目     |
-| `NEODB_ITEM_YEAR_CACHE`         | `.cache/neodb-item-years.json`        | 缓存 NeoDB uuid 对应的发行年份                    |
-| `BANGUMI_NEODB_FULL_SYNC_STATE` | `.cache/bangumi-neodb-full-sync.json` | Bangumi 全量同步的分页游标                        |
-| `BANGUMI_EXT_MAP_FILE`          | `.cache/bangumi-ext-map.json`         | BangumiExtLinker 映射缓存（③⑤ 可选，按 TTL 刷新） |
-| `SYNC_UNMATCHED_LOG`            | `.cache/unmatched.json`               | 本地记录无法匹配的条目；空值关闭                  |
-| `SYNC_SUMMARY_FILE`             | `.cache/sync-summary.md`              | 本轮 Markdown 汇总                                |
-| `SYNC_REPORT_FILE`              | `.cache/sync-report.json`             | 机器可读运行报告                                  |
+| 配置项                                 | 默认路径                              | 用途                                              |
+| -------------------------------------- | ------------------------------------- | ------------------------------------------------- |
+| `SYNC_NEODB_TMDB_STATE_FILE`           | `.cache/sync-state.json`              | NeoDB→TMDB 增量指纹，跳过来源标记未变化的条目     |
+| `SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE` | `.cache/neodb-item-years.json`        | 缓存 NeoDB uuid 对应的发行年份                    |
+| `SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE`  | `.cache/bangumi-neodb-full-sync.json` | Bangumi 全量同步的分页游标                        |
+| `BANGUMI_EXT_MAP_FILE`                 | `.cache/bangumi-ext-map.json`         | BangumiExtLinker 映射缓存（③⑤ 可选，按 TTL 刷新） |
+| `SYNC_UNMATCHED_LOG`                   | `.cache/unmatched.json`               | 本地记录无法匹配的条目；空值关闭                  |
+| `SYNC_SUMMARY_FILE`                    | `.cache/sync-summary.md`              | 本轮 Markdown 汇总                                |
+| `SYNC_REPORT_FILE`                     | `.cache/sync-report.json`             | 机器可读运行报告                                  |
 
 这些路径相对于进程工作目录。状态、游标、年份缓存、ext-map 缓存与未匹配留档采用同目录临时文件再改名（`writeJsonAtomic`），避免进程中断留下半份 JSON；`sync-report.json` 同样原子写，`sync-summary.md` 为直接覆盖写。TMDB 增量状态在写入成功或确认 `unchanged` 后更新；年份缓存只保存只读目录信息；Bangumi 游标只影响全量分页从哪里继续，不决定是否覆盖目标条目。
 

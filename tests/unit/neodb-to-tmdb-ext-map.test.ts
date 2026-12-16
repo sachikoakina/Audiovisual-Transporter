@@ -77,7 +77,7 @@ vi.mock('../../src/sync-config', () => ({
     ratingProfile: 'overwrite',
     yearTolerance: 1,
     incremental: false,
-    neodbTmdbFullSync: false,
+    full: false,
     get stateFile() {
       return paths.state;
     },
@@ -89,8 +89,8 @@ vi.mock('../../src/sync-config', () => ({
   },
   bangumiExtMapConfig: { enabled: true, url: '', file: '', ttlHours: 168 },
   describeNeodbTmdbConfig: () => 'test-config',
-  resolveNeodbTmdbRunMode: (neodbTmdbFullSync: boolean) => ({
-    neodbTmdbFullSync,
+  resolveNeodbTmdbRunMode: (full: boolean) => ({
+    full,
     maxItems: 200,
     maxPages: 10,
     incremental: false,

@@ -102,7 +102,7 @@ vi.mock('../../src/sync-config', () => ({
     ratingProfile: 'overwrite',
     yearTolerance: 1,
     incremental: false,
-    neodbTmdbFullSync: false,
+    full: false,
     unmatchedLogFile: '',
     // Getters, not values: each test points them at its own temp files.
     // 用 getter 而不是值：每个用例把它们指向自己的临时文件。
@@ -122,8 +122,8 @@ vi.mock('../../src/sync-config', () => ({
     file: '',
     ttlHours: 168,
   },
-  resolveNeodbTmdbRunMode: (neodbTmdbFullSync: boolean) => ({
-    neodbTmdbFullSync,
+  resolveNeodbTmdbRunMode: (full: boolean) => ({
+    full,
     maxItems: 200,
     maxPages: 10,
     incremental: false,

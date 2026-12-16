@@ -1141,7 +1141,7 @@ export function render({
   out.push(
     '条目来自本轮 `sync` 的控制台日志，**只包含同步过程打印过的条目**；是否移除由 ' +
       '`sync-report.json` 的**扫描集合**（`PathReport.scannedIds`）决定 —— 只有本轮确实检查过、' +
-      '且日志里不再出现的条目才计入缺席。被 `SYNC_MAX_ITEMS` / `NEODB_MAX_PAGES` 截断、' +
+      '且日志里不再出现的条目才计入缺席。被 `SYNC_NEODB_TMDB_MAX_ITEMS` / `SYNC_NEODB_TMDB_MAX_PAGES` 截断、' +
       '或链路未运行的部分会冻结在原处；来源日志解析条数少于报表统计时同样冻结。' +
       '类别白名单过滤、增量命中、重复跳过属于设计行为，不采集；' +
       'reason 被多条链路共用（如 `category-not-allowed`）时不做猜测，只计入上面的「无法归属」计数。',

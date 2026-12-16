@@ -89,7 +89,7 @@ export function envEnabled(name: string, defaultValue: boolean): boolean {
 /**
  * Strict boolean: only the literal `true` enables it.
  *
- * This intentionally differs from `envEnabled`: `SYNC_DOUBAN_BANGUMI_VISIBILITY` historically
+ * This intentionally differs from `envEnabled`: `SYNC_DOUBAN_BANGUMI_PRIVATE` historically
  * accepted only `true`, and widening it to `1/yes/on` would change existing behaviour.
  * 严格布尔：只有字面值 `true` 为真。它与 `envEnabled` 刻意不同，避免扩大既有可见性语义。
  */
@@ -292,8 +292,9 @@ function formatAllowlist<T extends string>(allowlist: CategoryAllowlist<T>): str
  * Bangumi → NeoDB 全量遍历的游标落点。只有全量读它 —— 为何常规 cron 必须每次从头部开始，
  * 见 `paths/bangumi-to-neodb.ts` 里的说明。
  */
-export const bangumiNeodbFullSyncCursor =
-  process.env.BANGUMI_NEODB_FULL_SYNC_STATE ?? '.cache/bangumi-neodb-full-sync.json';
+export const bangumiNeodbFullCursorFile =
+  process.env.SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE ??
+  '.cache/bangumi-neodb-full-sync.json';
 
 export const syncConfig = {
   /** Douban RSS → Notion / 豆瓣 RSS → Notion */
@@ -305,7 +306,7 @@ export const syncConfig = {
   /** Write episode/book progress for completed Douban items. Default off. */
   doubanBangumiEpisodes: envEnabled('SYNC_DOUBAN_BANGUMI_EPISODES', false),
   /** Only the literal true makes new/updated Bangumi collections private. / 仅字面值 true 表示私密收藏。 */
-  doubanBangumiPrivate: strictTrue('SYNC_DOUBAN_BANGUMI_VISIBILITY'),
+  doubanBangumiPrivate: strictTrue('SYNC_DOUBAN_BANGUMI_PRIVATE'),
   /** Include SP episodes for TV progress. Default off. */
   doubanBangumiIncludeSp: envEnabled('SYNC_DOUBAN_BANGUMI_INCLUDE_SP', false),
   /** Include OP/ED theme episodes for TV progress. Default off. */
@@ -316,11 +317,11 @@ export const syncConfig = {
   /** Bangumi collections → NeoDB / Bangumi 收藏 → NeoDB */
   bangumiNeodb: envEnabled('SYNC_BANGUMI_NEODB', true),
   /** Walk every Bangumi collection page this run (default: first page only). / 本次运行是否遍历全部 Bangumi 收藏页（默认只取第一页）。 */
-  bangumiNeodbFullSync: envEnabled('BANGUMI_NEODB_FULL_SYNC', false),
+  bangumiNeodbFull: envEnabled('SYNC_BANGUMI_NEODB_FULL', false),
   /** Bangumi → NeoDB progress (episode/chapter/track). Default off. / Bangumi → NeoDB 进度，默认关闭。 */
   bangumiNeodbProgress: envEnabled('SYNC_BANGUMI_NEODB_PROGRESS', false),
   /** Cursor for a full Bangumi → NeoDB walk. Only full runs read it. / 全量遍历的游标，仅全量读取。 */
-  bangumiNeodbFullSyncCursor,
+  bangumiNeodbFullCursorFile,
 
   /**
    * Whether a Douban RSS failure must fail the whole run.
@@ -381,7 +382,7 @@ export const syncConfig = {
  * 模块读取凭据或 UA。
  */
 function parseBangumiCollectionLimit(): number {
-  const raw = process.env.BANGUMI_COLLECTION_LIMIT;
+  const raw = process.env.SYNC_BANGUMI_NEODB_COLLECTION_LIMIT;
   // `Number('')` is 0 and `Number('abc')` is NaN; both used to reach Bangumi as `limit=1` or
   // `limit=NaN`. Anything unusable falls back to the default page size instead.
   // `Number('')` 是 0、`Number('abc')` 是 NaN；两者过去会以 `limit=1` 或 `limit=NaN` 发给 Bangumi。
@@ -408,7 +409,7 @@ export const doubanConfig = {
   userId: process.env.DOUBAN_USER_ID,
   /** Douban's WAF judges RSS and subject pages by UA; keep one shared browser-like default. / 豆瓣 WAF 按 UA 判断请求，RSS 与条目页共用同一默认 UA。 */
   userAgent:
-    process.env.DOUBAN_RSS_USER_AGENT ||
+    process.env.DOUBAN_USER_AGENT ||
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 };
 
@@ -620,12 +621,12 @@ export const outputConfig = {
  *
  * `dropped` is included and listed last: it maps to the watchlist exactly like `progress`, so
  * leaving it out would mean a shelf the mapping can handle is never read. The order no longer
- * decides who gets the item budget — `SYNC_MAX_ITEMS` is per shelf×category now.
+ * decides who gets the item budget — `SYNC_NEODB_TMDB_MAX_ITEMS` is per shelf×category now.
  *
  * 默认处理的书架。
  *
  * `dropped` 在列，且排在最后：它与 `progress` 一样映射到 watchlist，排除它等于让一个映射
- * 得了的书架永远不被读取。顺序不再决定谁能拿到条目配额 —— `SYNC_MAX_ITEMS` 现在按
+ * 得了的书架永远不被读取。顺序不再决定谁能拿到条目配额 —— `SYNC_NEODB_TMDB_MAX_ITEMS` 现在按
  * 「书架×分类」独立计算。
  */
 export const DEFAULT_TMDB_SHELF_TYPES: readonly ShelfType[] = [
@@ -637,9 +638,9 @@ export const DEFAULT_TMDB_SHELF_TYPES: readonly ShelfType[] = [
 
 function envInt(name: string, defaultValue: number, min = 0): number {
   const text = process.env[name];
-  // `Number('')` is 0, which silently turned an empty `SYNC_MAX_ITEMS=` into "no limit" and an
+  // `Number('')` is 0, which silently turned an empty `SYNC_NEODB_TMDB_MAX_ITEMS=` into "no limit" and an
   // empty `SYNC_YEAR_TOLERANCE=` into strict matching. Absent and empty both mean "use default".
-  // `Number('')` 是 0，会把空的 `SYNC_MAX_ITEMS=` 变成「不限量」、空的 `SYNC_YEAR_TOLERANCE=`
+  // `Number('')` 是 0，会把空的 `SYNC_NEODB_TMDB_MAX_ITEMS=` 变成「不限量」、空的 `SYNC_YEAR_TOLERANCE=`
   // 变成严格匹配。未设置与空串都应当表示「用默认值」。
   if (text === undefined || text.trim() === '') {
     return defaultValue;
@@ -657,7 +658,7 @@ function stripTrailingSlash(value: string): string {
 
 /** Which shelves to process. Empty env → the default subset above. / 处理哪些书架。环境变量为空 → 上面的默认子集。 */
 function resolveTmdbShelfTypes(): ShelfType[] {
-  const tokens = splitCategoryTokens(process.env.SYNC_SHELF_TYPES);
+  const tokens = splitCategoryTokens(process.env.SYNC_NEODB_TMDB_SHELF_TYPES);
   if (tokens.length === 0) {
     return [...DEFAULT_TMDB_SHELF_TYPES];
   }
@@ -673,10 +674,14 @@ function resolveTmdbShelfTypes(): ShelfType[] {
   }
 
   if (unknown.length) {
-    consola.warn(`SYNC_SHELF_TYPES: unrecognized value(s): ${unknown.join(', ')}`);
+    consola.warn(
+      `SYNC_NEODB_TMDB_SHELF_TYPES: unrecognized value(s): ${unknown.join(', ')}`,
+    );
   }
   if (resolved.length === 0) {
-    consola.warn('SYNC_SHELF_TYPES resolved to nothing; no shelf will be synced.');
+    consola.warn(
+      'SYNC_NEODB_TMDB_SHELF_TYPES resolved to nothing; no shelf will be synced.',
+    );
   }
   return resolved;
 }
@@ -712,7 +717,6 @@ export const neodbConfig = {
   /** Self-hosted instances: point this at your server. / 自建实例：把它指向你自己的服务器。 */
   baseUrl: stripTrailingSlash(process.env.NEODB_BASE_URL || 'https://neodb.social'),
   requestDelayMs: envInt('NEODB_REQUEST_DELAY_MS', 300),
-  maxPages: envInt('NEODB_MAX_PAGES', 10, 1),
 };
 
 export const neodbTmdbConfig = {
@@ -720,13 +724,14 @@ export const neodbTmdbConfig = {
   enabled: envEnabled('SYNC_NEODB_TMDB', false),
   shelfTypes: resolveTmdbShelfTypes(),
   /** Category allowlist. Empty → all syncable categories (movie, tv). / 分类白名单；空 → 全部可同步分类（movie、tv）。 */
-  categories: splitCategoryTokens(process.env.SYNC_CATEGORIES),
-  dryRun: envEnabled('SYNC_DRY_RUN', false),
-  maxItems: envInt('SYNC_MAX_ITEMS', 50, 1),
+  categories: splitCategoryTokens(process.env.SYNC_NEODB_TMDB_CATEGORIES),
+  dryRun: envEnabled('SYNC_NEODB_TMDB_DRY_RUN', false),
+  maxItems: envInt('SYNC_NEODB_TMDB_MAX_ITEMS', 50, 1),
+  maxPages: envInt('SYNC_NEODB_TMDB_MAX_PAGES', 10, 1),
   ratingProfile: resolveRatingProfile(),
   yearTolerance: syncConfig.yearTolerance,
   /** Incremental de-duplication store. Empty string disables it. / 增量去重存储；空字符串表示关闭。 */
-  stateFile: process.env.SYNC_STATE_FILE ?? '.cache/sync-state.json',
+  stateFile: process.env.SYNC_NEODB_TMDB_STATE_FILE ?? '.cache/sync-state.json',
   /**
    * NeoDB uuid → release year, used by the title-search level.
    *
@@ -740,25 +745,25 @@ export const neodbTmdbConfig = {
    * 只发生一次，而不是每轮一次。里面只有只读的目录事实，丢掉没有代价，任何时候都可以删。
    */
   itemYearCacheFile:
-    process.env.NEODB_ITEM_YEAR_CACHE ?? '.cache/neodb-item-years.json',
-  incremental: envEnabled('SYNC_INCREMENTAL', true),
+    process.env.SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE ?? '.cache/neodb-item-years.json',
+  incremental: envEnabled('SYNC_NEODB_TMDB_INCREMENTAL', true),
   /**
-   * Full-sync intent from the environment, same idea as `BANGUMI_NEODB_FULL_SYNC`. It lifts the two
-   * per-run caps (`SYNC_MAX_ITEMS`, `NEODB_MAX_PAGES`) and turns the incremental store off; the
+   * Full-sync intent from the environment, same idea as `SYNC_BANGUMI_NEODB_FULL`. It lifts the two
+   * per-run caps (`SYNC_NEODB_TMDB_MAX_ITEMS`, `SYNC_NEODB_TMDB_MAX_PAGES`) and turns the incremental store off; the
    * dedicated full entry overrides it for its own run by passing `true` explicitly.
    *
    * Note the trap this exists to remove: `envInt(name, default, min)` returns the default for any
-   * value below `min`, and both caps use `min = 1` — so `SYNC_MAX_ITEMS=0` is *not* "unlimited",
+   * value below `min`, and both caps use `min = 1` — so `SYNC_NEODB_TMDB_MAX_ITEMS=0` is *not* "unlimited",
    * it silently falls back to 50.
    *
-   * 环境变量里的全量意图，与 `BANGUMI_NEODB_FULL_SYNC` 同一思路。它取消两道单轮上限
-   * （`SYNC_MAX_ITEMS`、`NEODB_MAX_PAGES`）并关闭增量存储；专用的全量入口会在该次运行中显式
+   * 环境变量里的全量意图，与 `SYNC_BANGUMI_NEODB_FULL` 同一思路。它取消两道单轮上限
+   * （`SYNC_NEODB_TMDB_MAX_ITEMS`、`SYNC_NEODB_TMDB_MAX_PAGES`）并关闭增量存储；专用的全量入口会在该次运行中显式
    * 传入 `true` 覆盖它。
    *
    * 注意它要消除的那个陷阱：`envInt(name, default, min)` 对任何小于 `min` 的值都返回默认值，
-   * 而两道上限的 `min` 都是 `1` —— 所以 `SYNC_MAX_ITEMS=0` **不是**「无限」，而是静默回落到 50。
+   * 而两道上限的 `min` 都是 `1` —— 所以 `SYNC_NEODB_TMDB_MAX_ITEMS=0` **不是**「无限」，而是静默回落到 50。
    */
-  neodbTmdbFullSync: envEnabled('NEODB_TMDB_FULL_SYNC', false),
+  full: envEnabled('SYNC_NEODB_TMDB_FULL', false),
   // The `REVIEW_VERIFY_*` knobs used to be parsed here as `reviewVerify`. Nothing ever read that
   // object: the only consumer is `scripts/review-queue.mjs`, which is a separate process started by
   // `sync-review-queue.yml` and reads `process.env` itself. Parsing them here made five variables look
@@ -797,46 +802,46 @@ export function resolveTargetCategories(): string[] {
 }
 
 /**
- * The limits a single run actually uses, after full-sync intent is folded in.
+ * The limits a single run actually uses, after the `full` flag is folded in.
  *
  * 一次运行实际使用的上限 —— 全量意图折算之后的结果。
  */
 export type NeodbTmdbRunMode = {
-  neodbTmdbFullSync: boolean;
-  /** `SYNC_MAX_ITEMS`; `Infinity` in full mode. Compared against items that reached TMDB. / 全量模式下为 `Infinity`；与实际进入 TMDB 的条数比较。 */
+  full: boolean;
+  /** `SYNC_NEODB_TMDB_MAX_ITEMS`; `Infinity` in full mode. Compared against items that reached TMDB. / 全量模式下为 `Infinity`；与实际进入 TMDB 的条数比较。 */
   maxItems: number;
-  /** `NEODB_MAX_PAGES`; `Infinity` in full mode. / 全量模式下为 `Infinity`。 */
+  /** `SYNC_NEODB_TMDB_MAX_PAGES`; `Infinity` in full mode. / 全量模式下为 `Infinity`。 */
   maxPages: number;
-  /** `SYNC_INCREMENTAL`; forced off in full mode. / 全量模式下强制关闭。 */
+  /** `SYNC_NEODB_TMDB_INCREMENTAL`; forced off in full mode. / 全量模式下强制关闭。 */
   incremental: boolean;
 };
 
 /**
- * Fold `neodbTmdbFullSync` into the per-run limits.
+ * Fold the `full` flag into the per-run limits.
  *
  * Full sync does **not** mean "ignore what you selected": shelves and categories still apply. It
  * only lifts the two per-run caps and turns the incremental store off, because a full import has
  * to re-examine every mark — and the store would skip exactly the ones already recorded.
- * `SYNC_DRY_RUN` is deliberately untouched: full + dry-run is a legal and useful combination.
+ * `SYNC_NEODB_TMDB_DRY_RUN` is deliberately untouched: full + dry-run is a legal and useful combination.
  *
- * 把 `neodbTmdbFullSync` 折算成本次运行的上限。
+ * 把 `full` 折算成本次运行的上限。
  *
  * 全量**不**意味着「无视你的选择」：书架与分类依然生效。它只取消两道单轮上限，并关闭增量存储，
  * 因为全量导入必须重新检查每一条标记 —— 而增量存储恰好会跳过那些已经记录过的条目。
- * `SYNC_DRY_RUN` 刻意不受影响：全量 + 空跑是合法且有用的组合。
+ * `SYNC_NEODB_TMDB_DRY_RUN` 刻意不受影响：全量 + 空跑是合法且有用的组合。
  */
-export function resolveNeodbTmdbRunMode(neodbTmdbFullSync: boolean): NeodbTmdbRunMode {
-  if (!neodbTmdbFullSync) {
+export function resolveNeodbTmdbRunMode(full: boolean): NeodbTmdbRunMode {
+  if (!full) {
     return {
-      neodbTmdbFullSync: false,
+      full: false,
       maxItems: neodbTmdbConfig.maxItems,
-      maxPages: neodbConfig.maxPages,
+      maxPages: neodbTmdbConfig.maxPages,
       incremental: neodbTmdbConfig.incremental,
     };
   }
 
   return {
-    neodbTmdbFullSync: true,
+    full: true,
     maxItems: Number.POSITIVE_INFINITY,
     maxPages: Number.POSITIVE_INFINITY,
     incremental: false,
@@ -862,7 +867,7 @@ export function describeNeodbTmdbConfig(mode: NeodbTmdbRunMode): string {
     `NeoDB→TMDB: ${neodbTmdbConfig.enabled ? 'on' : 'off'} ` +
     `shelves=${shelves}, categories=${resolveTargetCategories().join('|')}, ` +
     `dryRun=${neodbTmdbConfig.dryRun}, incremental=${mode.incremental}, ` +
-    `rating=${neodbTmdbConfig.ratingProfile}, neodbTmdbFullSync=${mode.neodbTmdbFullSync ? 'on' : 'off'}, ` +
+    `rating=${neodbTmdbConfig.ratingProfile}, full=${mode.full ? 'on' : 'off'}, ` +
     `maxItems=${limit(mode.maxItems)}, maxPages=${limit(mode.maxPages)}`
   );
 }

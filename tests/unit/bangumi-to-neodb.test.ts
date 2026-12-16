@@ -4,7 +4,7 @@
  * 链路④，用客户端替身端到端驱动 —— 三轮评审里那些缺陷真正居住的那一层。
  *
  * The original three cases are still covered below (NeoDB refuses a write, a per-item read fails,
- * a credential read aborts), together with full-sync cursors, mark time, visibility, duplicate
+ * a credential read aborts), together with full-walk cursors, mark time, visibility, duplicate
  * targets, failed progress writes and capped/truncated reporting.
  * 下面仍覆盖最初的三类情形（NeoDB 拒绝写入、单条读取失败、凭据读取失败触发 abort），并补充了
  * 全量游标、标记时间、可见性、重复目标、进度写入失败与 capped/truncated 报告。
@@ -84,7 +84,7 @@ vi.mock('../../src/sync-config', () => ({
     bangumiNeodbMarkTimePolicy: 'status',
     // A getter, not a value: each test points it at its own temp file.
     // 用 getter 而不是值：每个用例把它指向自己的临时文件。
-    get bangumiNeodbFullSyncCursor() {
+    get bangumiNeodbFullCursorFile() {
       return cursorPath.value;
     },
   },
@@ -302,7 +302,7 @@ describe('④ Bangumi → NeoDB', () => {
   });
 });
 
-describe('④ full-sync cursor / 全量游标', () => {
+describe('④ full-walk cursor / 全量游标', () => {
   let dir = '';
 
   beforeEach(() => {

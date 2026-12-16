@@ -29,10 +29,10 @@ sequenceDiagram
 
 手动运行有两个相互独立的选项：
 
-| 输入                      | 影响链路        | 行为                                    |
-| ------------------------- | --------------- | --------------------------------------- |
-| `neodb_tmdb_full_sync`    | NeoDB → TMDB    | 取消条数/页数上限，并关闭本次增量跳过   |
-| `bangumi_neodb_full_sync` | Bangumi → NeoDB | 遍历 Bangumi 全部收藏页，并通过游标续跑 |
+| 输入                 | 影响链路        | 行为                                    |
+| -------------------- | --------------- | --------------------------------------- |
+| `neodb_tmdb_full`    | NeoDB → TMDB    | 取消条数/页数上限，并关闭本次增量跳过   |
+| `bangumi_neodb_full` | Bangumi → NeoDB | 遍历 Bangumi 全部收藏页，并通过游标续跑 |
 
 两项默认关闭。`Scheduled sync` 使用 Node.js 24，权限只有 `contents: read`，并禁止两次同步重叠；`Sync review queue` 使用 Node.js 22 和 `actions: read`，不写仓库。⑤ 默认书架为 `wishlist,progress,complete,dropped`。
 
@@ -175,7 +175,7 @@ flowchart TD
 - **进度**：仅 ④ 写入。Bangumi 动画/真人 → `episode`，书籍 → `chapter`，音乐 → `track`，游戏不写；零值不会清除已有进度，默认关闭。
 - **年份**：③ 先选年份完全相等的候选，只有无同年候选才使用容差；③④⑤ 的同形态标题匹配在双方年份可用时不超过 `SYNC_YEAR_TOLERANCE`（默认 1），④ 的 TVSeason ↔ movie 跨形态候选固定严格同年。年份缺失不会退化成“只按标题写”。
 - **映射**：③⑤ 可选启用 BangumiExtLinker 映射（`SYNC_BANGUMI_EXT_MAP=1`，默认关闭，仅覆盖 Bangumi 动画），只作为需本地校验的候选层；未命中、校验失败或下载失败均回退原有匹配。
-- **配额**：⑤ 的 `SYNC_MAX_ITEMS`（默认 50）**按书架×分类独立计数**，`NEODB_MAX_PAGES`（默认 10）限制每个组合的分页；设为 `0` 不是「不限量」，而是回落默认。
+- **配额**：⑤ 的 `SYNC_NEODB_TMDB_MAX_ITEMS`（默认 50）**按书架×分类独立计数**，`SYNC_NEODB_TMDB_MAX_PAGES`（默认 10）限制每个组合的分页；设为 `0` 不是「不限量」，而是回落默认。
 
 ### 读取三态
 

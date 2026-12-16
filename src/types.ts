@@ -348,7 +348,7 @@ export type SyncCounters = {
   scanned: number;
   /**
    * Marks that actually reached TMDB: past the shelf/category gates **and** past the incremental
-   * skip. `SYNC_MAX_ITEMS` is compared against the per-shelf×category counter, not against
+   * skip. `SYNC_NEODB_TMDB_MAX_ITEMS` is compared against the per-shelf×category counter, not against
    * `scanned` or this run-wide total.
    *
    * Why it cannot be `scanned`:
@@ -361,7 +361,7 @@ export type SyncCounters = {
    *
    * Internal only — deliberately absent from `PathReport`.
    *
-   * 真正进入 TMDB 的标记数：已通过书架/分类闸门，**且**已通过增量跳过。`SYNC_MAX_ITEMS` 比较的
+   * 真正进入 TMDB 的标记数：已通过书架/分类闸门，**且**已通过增量跳过。`SYNC_NEODB_TMDB_MAX_ITEMS` 比较的
    * 是它，而不是 `scanned`。
    *
    * 不能用 `scanned` 的原因：
