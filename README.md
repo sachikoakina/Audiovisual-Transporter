@@ -286,7 +286,7 @@ cp .env.example .env
 npm run sync
 ```
 
-单独跑全量入口：`npm run sync:bangumi-neodb-full-sync`、`npm run sync:neodb-tmdb-full-sync`。两者都会访问目标服务并可能写入数据；首次执行前先确认账号、凭据与 dry-run 设置。
+单独跑全量入口：`npm run sync:bangumi-neodb-full`、`npm run sync:neodb-tmdb-full`。两者都会访问目标服务并可能写入数据；首次执行前先确认账号、凭据与 dry-run 设置。
 
 ## 开发校验
 
@@ -321,8 +321,8 @@ src/
   paths/                    各链路编排
   clients/                  平台客户端
   rules/                    映射、比对、匹配等纯逻辑
-  bangumi-neodb-full-sync-cli.ts
-  neodb-tmdb-full-sync-cli.ts
+  bangumi-neodb-full-cli.ts
+  neodb-tmdb-full-cli.ts
 scripts/
   review-queue.mjs          待核对名单生成
   review-verify.ts          定向复核 CLI（只读）

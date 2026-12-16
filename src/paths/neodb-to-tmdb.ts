@@ -421,7 +421,7 @@ async function syncShelf(shelfType: ShelfType, ctx: SyncContext): Promise<boolea
             consola.warn(
               `Shelf "${shelfType}" / category "${category}" reached SYNC_NEODB_TMDB_MAX_ITEMS ` +
                 `(${ctx.mode.maxItems}); continuing with the remaining combinations. ` +
-                'For a one-off full import set SYNC_NEODB_TMDB_FULL=1 (or run `npm run sync:neodb-tmdb-full-sync`).',
+                'For a one-off full import set SYNC_NEODB_TMDB_FULL=1 (or run `npm run sync:neodb-tmdb-full`).',
             );
             return false;
           }

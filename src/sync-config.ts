@@ -294,7 +294,7 @@ function formatAllowlist<T extends string>(allowlist: CategoryAllowlist<T>): str
  */
 export const bangumiNeodbFullCursorFile =
   process.env.SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE ??
-  '.cache/bangumi-neodb-full-sync.json';
+  '.cache/bangumi-neodb-full-cursor.json';
 
 export const syncConfig = {
   /** Douban RSS → Notion / 豆瓣 RSS → Notion */

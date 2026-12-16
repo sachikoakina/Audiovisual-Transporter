@@ -191,11 +191,11 @@
 
 ### 6.2 全量分页
 
-| 变量                                  | 默认                                  | 说明                             |
-| ------------------------------------- | ------------------------------------- | -------------------------------- |
-| `SYNC_BANGUMI_NEODB_FULL`             | `0`                                   | 遍历全部收藏页；只对本次运行生效 |
-| `SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE` | `.cache/bangumi-neodb-full-sync.json` | 全量 offset 游标文件             |
-| `SYNC_BANGUMI_NEODB_COLLECTION_LIMIT` | `50`                                  | 每页收藏数，范围 1–50            |
+| 变量                                  | 默认                                    | 说明                             |
+| ------------------------------------- | --------------------------------------- | -------------------------------- |
+| `SYNC_BANGUMI_NEODB_FULL`             | `0`                                     | 遍历全部收藏页；只对本次运行生效 |
+| `SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE` | `.cache/bangumi-neodb-full-cursor.json` | 全量 offset 游标文件             |
+| `SYNC_BANGUMI_NEODB_COLLECTION_LIMIT` | `50`                                    | 每页收藏数，范围 1–50            |
 
 游标只在全量运行读取；常规运行每次从 offset 0 开始。删除游标文件等于下次全量从头走。
 

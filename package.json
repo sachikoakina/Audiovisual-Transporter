@@ -6,8 +6,8 @@
   "private": true,
   "scripts": {
     "sync": "tsx src/index.ts",
-    "sync:bangumi-neodb-full-sync": "tsx src/bangumi-neodb-full-sync-cli.ts",
-    "sync:neodb-tmdb-full-sync": "tsx src/neodb-tmdb-full-sync-cli.ts",
+    "sync:bangumi-neodb-full": "tsx src/bangumi-neodb-full-cli.ts",
+    "sync:neodb-tmdb-full": "tsx src/neodb-tmdb-full-cli.ts",
     "probe:neodb": "tsx scripts/probe-neodb-shelf.ts",
     "verify:mapping": "tsx scripts/verify-tmdb-mapping.ts",
     "verify:rules": "tsx scripts/verify-rules.ts",

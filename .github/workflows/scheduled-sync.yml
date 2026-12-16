@@ -179,7 +179,7 @@ jobs:
       # 下面三个变量刻意不从 Variables 透传：一旦透传，仓库设置就能把文件挪离下面步骤写死的路径，
       # artifact／cache 上传于是打包空目录，而运行看起来仍然正常。
       #   SYNC_SUMMARY_FILE / SYNC_REPORT_FILE  → 固定 .cache/sync-summary.md、.cache/sync-report.json
-      #   SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE         → 固定 .cache/bangumi-neodb-full-sync.json
+      #   SYNC_BANGUMI_NEODB_FULL_CURSOR_FILE         → 固定 .cache/bangumi-neodb-full-cursor.json
       # SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE is not forwarded either: it is a throwaway per-run cache and the
       # code default is exactly where it should go on a runner.
       # SYNC_NEODB_TMDB_ITEM_YEAR_CACHE_FILE 同样不透传：它是一轮就作废的缓存，代码默认值正是 runner 上的正确落点。
@@ -217,10 +217,10 @@ jobs:
         if: inputs.bangumi_neodb_full || vars.SYNC_BANGUMI_NEODB_FULL == '1' || vars.SYNC_BANGUMI_NEODB_FULL == 'true' || vars.SYNC_BANGUMI_NEODB_FULL == 'yes' || vars.SYNC_BANGUMI_NEODB_FULL == 'on'
         uses: actions/cache/restore@v4
         with:
-          path: .cache/bangumi-neodb-full-sync.json
-          key: bangumi-neodb-full-sync-${{ github.run_id }}
+          path: .cache/bangumi-neodb-full-cursor.json
+          key: bangumi-neodb-full-cursor-${{ github.run_id }}
           restore-keys: |
-            bangumi-neodb-full-sync-
+            bangumi-neodb-full-cursor-
       - name: Record UTC run start
         id: run_start
         run: echo "value=$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
@@ -253,8 +253,8 @@ jobs:
         if: always() && (inputs.bangumi_neodb_full || vars.SYNC_BANGUMI_NEODB_FULL == '1' || vars.SYNC_BANGUMI_NEODB_FULL == 'true' || vars.SYNC_BANGUMI_NEODB_FULL == 'yes' || vars.SYNC_BANGUMI_NEODB_FULL == 'on')
         uses: actions/cache/save@v4
         with:
-          path: .cache/bangumi-neodb-full-sync.json
-          key: bangumi-neodb-full-sync-${{ github.run_id }}
+          path: .cache/bangumi-neodb-full-cursor.json
+          key: bangumi-neodb-full-cursor-${{ github.run_id }}
       - name: Upload the run report
         if: always()
         uses: actions/upload-artifact@v7
